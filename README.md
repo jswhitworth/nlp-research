@@ -110,6 +110,8 @@ Run `make` to list the other tasks. See [TOOLKIT.md](TOOLKIT.md) for details.
   https://arxiv.org/abs/2604.18572
 - **Where Does Alignment Emerge and What Does It Mean? A Closer Look at the Platonic Representation Hypothesis** (NeurIPS 2026).
   https://neurips.cc/virtual/2026/157279
+- **Plato's Key** — Cheng, Liu, Yau, Ré (Hazy Research blog, Nov 2026). Functional test of convergence: a closed-form rotation plus global scale lets one LLM use another's factual-recall "keys" (median 73% of self-swap accuracy across 20 pairs). Layers chosen by mutual-kNN similarity transfer poorly. Blog post only; no paper or code yet.
+  https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key
 
 ## 9. Language and thought (neuroscience context)
 
