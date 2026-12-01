@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "research": {
+      "command": "uv",
+      "args": ["run", "--quiet", "research-etl-kit", "mcp"]
+    }
+  }
+}

@@ -46,6 +46,37 @@ Each target wraps `uv run research-etl-kit …`, which you can also call directl
 `source .venv/bin/activate`, or use [direnv](https://direnv.net/) with the included `.envrc`
 (`direnv allow` once).
 
+## Searching the corpus
+
+`extract` also builds a full-text index of the primary texts (`data/index.db`, SQLite FTS5
+with BM25 ranking and stemming) and a corpus map, `data/processed/INDEX.md`, listing every
+document with its numbered sections. `make index` rebuilds both; queries also rebuild the
+index if processed documents are newer.
+
+```bash
+make search Q="causal inner product"                       # or: uv run research-etl-kit search …
+uv run research-etl-kit search '"theory of mind" probing' --thread 04-intent-belief-tom -k 5
+uv run research-etl-kit search "latent reasoning" --json   # machine-readable hits
+uv run research-etl-kit outline coconut                    # numbered sections of one document
+uv run research-etl-kit section lrh-geometry#5             # full text of one section
+```
+
+Results are whole sections, each identified as `<doc id>#<section number>`; cite those refs.
+Every query term is required; if nothing matches, any term counts. Put exact phrases in
+double quotes. Long sections are indexed as ~350-word passages and ranked by their best one.
+Section numbers come from the current extraction, so they can change if a document is
+re-extracted with a different extractor.
+
+### For agents (MCP)
+
+`.mcp.json` registers a `research` MCP server (`uv run research-etl-kit mcp`, stdio) with
+four tools: `search`, `get_section` (by ref), `get_outline` and `list_documents`. Claude Code
+offers it when you open the repo (approve it once); other MCP clients can use the same
+command. Agents that only read files can start from `data/processed/INDEX.md`.
+
+The search interface (`research_etl_kit/search.py`) is independent of how it is stored, so
+an embedding index or another backend can be added behind the same four calls.
+
 ## Pipeline
 
 ```
