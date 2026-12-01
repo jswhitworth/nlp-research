@@ -146,28 +146,188 @@ def inline_code_to_texttt(text: str) -> str:
     return re.sub(r"\\lstinline\s*(\[[^\]]*\])?\s*([^\s\w{\[])(.*?)\2", r"\\texttt{\3}", text)
 
 
+# TikZiT figures (\tikzfig{name}, \ctikzfig{name}) load .tikz files pandoc can't parse.
+# A surrounding \[ ... \] display is removed too: a text placeholder inside math breaks pandoc.
+TIKZFIG = re.compile(r"(?:\\\[\s*)?\\c?tikzfig\s*\{[^}]*\}(?:\s*\\\])?")
+
+DISPLAY_MATH = re.compile(r"\\\[.*?\\\]|\$\$.*?\$\$|\\begin\{(equation|align|gather)\*?\}.*?\\end\{\1\*?\}", re.S)
+
+# TeX layout-register assignments pandoc rejects (e.g. \global\hyphenpenalty=1000).
+# Deliberately an explicit list: a generic \name=value pattern would delete math like $\lambda=0.1$.
+LAYOUT_REGISTERS = (
+    "hyphenpenalty", "exhyphenpenalty", "tolerance", "pretolerance", "emergencystretch",
+    "clubpenalty", "widowpenalty", "displaywidowpenalty", "brokenpenalty", "interlinepenalty",
+    "linepenalty", "looseness", "hbadness", "vbadness", "hfuzz", "vfuzz", "adjdemerits",
+    "doublehyphendemerits", "finalhyphendemerits", "relpenalty", "binoppenalty",
+    "predisplaypenalty", "postdisplaypenalty", "parskip", "parindent", "baselineskip",
+    "lineskip", "lineskiplimit", "abovedisplayskip", "belowdisplayskip",
+    "abovedisplayshortskip", "belowdisplayshortskip", "abovecaptionskip", "belowcaptionskip",
+    "textfloatsep", "floatsep", "intextsep", "dbltextfloatsep", "dblfloatsep", "columnsep",
+    "tabcolsep", "arraycolsep", "topsep", "itemsep", "partopsep", "parsep", "footnotesep",
+    "mathsurround", "jot",
+)
+_DIM = r"-?\d*\.?\d+\s*(?:pt|em|ex|in|cm|mm|bp|sp|pc|dd|cc|mu|fil+)?"
+REGISTER_ASSIGN = re.compile(
+    rf"(?:\\global\s*)?\\(?:{'|'.join(LAYOUT_REGISTERS)})(?![A-Za-z])\s*=?\s*{_DIM}"
+    rf"(?:\s*plus\s*{_DIM})?(?:\s*minus\s*{_DIM})?"
+)
+
+
+# Presentational colour environments are often opened and closed in separate macros
+# (\def\bR{\begin{color}{red}} ... \def\e{\end{color}}), which pandoc can't parse.
+COLOR_ENV = re.compile(r"\\begin\s*\{color\}\s*(\[[^\]]*\])?\s*\{[^}]*\}|\\end\s*\{color\}")
+
+# Venue templates are layout only, and pandoc can loop or lose structure expanding them
+# (e.g. ICLR 2026). Local copies of these packages are not loaded.
+TEMPLATE_PACKAGE = re.compile(
+    r"^(?:iclr|neurips|nips|icml|colm|tmlr|jmlr|aistats|uai|corl|acl|naacl|emnlp|eacl|coling|aaai|ijcai"
+    r"|cvpr|iccv|eccv|wacv|kdd|sigconf|llncs|ieeeconf|rlc|cogsci|arxiv)[\w-]*$",
+    re.I,
+)
+USEPACKAGE = re.compile(r"\\usepackage\s*(\[[^\]]*\])?\s*\{([^}]*)\}")
+VERBATIM_BLOCK = re.compile(r"(\\begin\{(verbatim\*?|lstlisting|minted|Verbatim|comment)\}.*?\\end\{\2\})", re.S)
+
+
+def strip_comments(text: str) -> str:
+    """Remove TeX comments (unescaped % to end of line, plus the newline and next line's
+    indentation, as TeX does). Verbatim-like blocks are left untouched.
+
+    pandoc fails on comments inside optional arguments, e.g. \\includegraphics[%\n width=...].
+    """
+    def strip(chunk: str) -> str:
+        out = []
+        lines = chunk.split("\n")
+        for n, line in enumerate(lines):
+            i, cut = 0, None
+            while i < len(line):
+                if line[i] == "\\":
+                    i += 2
+                    continue
+                if line[i] == "%":
+                    cut = i
+                    break
+                i += 1
+            if cut is None:
+                out.append(line + ("\n" if n < len(lines) - 1 else ""))
+            else:
+                out.append(line[:cut])
+                if n + 1 < len(lines):
+                    lines[n + 1] = lines[n + 1].lstrip(" \t")
+        return "".join(out)
+
+    parts = VERBATIM_BLOCK.split(text)
+    # split() with 2 groups yields [text, block, envname, text, block, envname, ...]
+    res = []
+    for k in range(0, len(parts), 3):
+        res.append(strip(parts[k]))
+        if k + 1 < len(parts):
+            res.append(parts[k + 1])
+    return "".join(res)
+
+
+def drop_template_packages(text: str, roots: list[Path]) -> str:
+    def fix(m: re.Match) -> str:
+        names = [n.strip() for n in m.group(2).split(",")]
+        keep = [n for n in names if not (TEMPLATE_PACKAGE.match(n) and any((r / f"{n}.sty").is_file() for r in roots))]
+        if keep == names:
+            return m.group(0)
+        return f"\\usepackage{m.group(1) or ''}{{{','.join(keep)}}}" if keep else ""
+
+    return USEPACKAGE.sub(fix, text)
+
+
 def sanitize_text(text: str) -> str:
+    text = strip_comments(text)
     for pat, rep in SANITIZE:
         text = pat.sub(rep, text)
+    text = COLOR_ENV.sub("", text)
+    text = TIKZFIG.sub(lambda _m: PLACEHOLDER, text)
+    # A placeholder left inside display math (e.g. \[\scalebox{.8}{\tikzfig{x}}\]) breaks
+    # pandoc's math parser: replace the whole display.
+    text = DISPLAY_MATH.sub(lambda m: PLACEHOLDER if PLACEHOLDER in m.group(0) else m.group(0), text)
+    text = REGISTER_ASSIGN.sub("", text)
     return inline_code_to_texttt(strip_drawings(expand_column_types(text)))
 
 
-def sanitize(src: Path) -> None:
-    for p in src.rglob("*.tex"):
+SECTIONING = r"(?:part|chapter|section|subsection|subsubsection|paragraph|subparagraph)"
+SECTION_REDEF = re.compile(
+    rf"\\(?:(?:re)?newcommand\*?\s*\{{?\\{SECTIONING}\}}?|def\\{SECTIONING})(?![A-Za-z])\s*(\[\d\])?\s*(?=\{{)"
+)
+
+
+STANDARD_ENVS = r"(?:abstract|document|figure\*?|table\*?|itemize|enumerate|description|quote|quotation|thebibliography|center)"
+ENV_REDEF = re.compile(rf"\\renewenvironment\s*\{{{STANDARD_ENVS}\}}\s*(\[\d\])?\s*(\[[^\]]*\])?\s*(?=\{{)")
+
+
+def drop_style_redefinitions(text: str) -> str:
+    """Remove a style file's redefinitions of sectioning commands and standard environments.
+
+    pandoc expands macros from local .sty/.cls files. A redefined \\section loses the
+    heading, and a redefined abstract environment can send pandoc into an endless loop
+    (ICLR 2026 style). Layout-only redefinitions are safe to drop for text extraction.
+    """
+    out, i = [], 0
+    hits = sorted([(m, 1) for m in SECTION_REDEF.finditer(text)] + [(m, 2) for m in ENV_REDEF.finditer(text)],
+                  key=lambda h: h[0].start())
+    for m, groups in hits:
+        if m.start() < i:
+            continue
+        out.append(text[i:m.start()])
+        j = m.end()
+        for g in range(groups):  # \renewenvironment has begin- and end-code groups
+            while j < len(text) and text[j].isspace():
+                j += 1
+            if j < len(text) and text[j] == "{":
+                j = _match_brace(text, j)
+        i = j
+    return "".join(out) + text[i:] if out else text
+
+
+INPUT = re.compile(r"\\(input|include|subfile)\s*\{([^}]+)\}")
+
+
+def fix_input_extensions(text: str, roots: list[Path]) -> str:
+    """\\input{sections/1.abstract} -> \\input{sections/1.abstract.tex}.
+
+    LaTeX appends .tex when the file is missing; pandoc only does so when the name
+    has no extension, so dotted names like '1.abstract' are silently skipped.
+    """
+    def fix(m: re.Match) -> str:
+        name = m.group(2).strip()
+        if name.endswith(".tex"):
+            return m.group(0)
+        for root in roots:
+            if not (root / name).is_file() and (root / f"{name}.tex").is_file():
+                return f"\\{m.group(1)}{{{name}.tex}}"
+        return m.group(0)
+
+    return INPUT.sub(fix, text)
+
+
+def sanitize(src: Path, main_dir: Path | None = None) -> None:
+    roots = [r for r in (main_dir, src) if r]
+    for p in src.rglob("*"):
+        if p.suffix not in (".tex", ".sty", ".cls") or not p.is_file():
+            continue
         text = p.read_text(errors="ignore")
-        new = sanitize_text(text)
+        if p.suffix == ".tex":
+            new = drop_template_packages(fix_input_extensions(sanitize_text(text), roots + [p.parent]), roots)
+        else:
+            new = drop_style_redefinitions(text)
         if new != text:
             p.write_text(new)
 
 
 def find_main(src: Path) -> Path | None:
+    """The main file contains \\begin{document} (\\documentclass may live in an \\input preamble)."""
     cands = []
     for p in src.rglob("*.tex"):
         text = p.read_text(errors="ignore")
-        if "\\documentclass" in text:
-            score = ("\\begin{document}" in text) * 10 + (p.name in PREFERRED_NAMES) * 5 - len(p.relative_to(src).parts)
-            cands.append((score, p))
-    return max(cands)[1] if cands else None
+        has_body, has_class = "\\begin{document}" in text, "\\documentclass" in text
+        if has_body or has_class:
+            score = has_body * 20 + has_class * 10 + (p.name in PREFERRED_NAMES) * 5 - len(p.relative_to(src).parts)
+            cands.append((score, str(p), p))
+    return max(cands)[2] if cands else None
 
 
 def _strip_tex(s: str) -> str:
@@ -246,10 +406,10 @@ def extract(raw: Path, work: Path) -> Extraction | None:
     src = work / "latex_src"
     if not unpack(eprint, src):
         return None
-    sanitize(src)
     main = find_main(src)
     if main is None:
         return None
+    sanitize(src, main.parent)
     # standalone renders \\title and the abstract; shifting makes \\section level 2 under the title.
     md = _pandoc.convert(main, "latex", cwd=main.parent, standalone=True, shift_headings=1)
     return Extraction(

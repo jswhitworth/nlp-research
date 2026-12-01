@@ -55,6 +55,9 @@ def quality(markdown: str, sections: list[Section], source_type: str) -> Quality
 
 def build(e: Entry, x: Extraction, raw_sha: str) -> Document:
     text = x.markdown.strip() + "\n"
+    # Some templates (e.g. ICML's \\icmltitle) hide the title from pandoc; fall back to the manifest.
+    if not text.startswith("# ") and e.source_type in ("arxiv", "pdf", "doi"):
+        text = f"# {e.title}\n\n{text}"
     sections = split_sections(text)
     return Document(
         id=e.id, title=e.title,

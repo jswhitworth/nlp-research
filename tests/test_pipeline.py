@@ -141,3 +141,50 @@ def test_pandoc_keeps_title_abstract_captions_and_ack(tmp_path):
     assert "## S" in md
     assert "**Figure:** Main caption." in md and "**Figure:** Sub" in md
     assert "Acknowledgments" in md and "Thanks." in md
+
+
+def test_find_main_prefers_document_body(tmp_path):
+    (tmp_path / "preamble.tex").write_text(r"\documentclass{article}")
+    (tmp_path / "paper.tex").write_text(r"\input{preamble}\begin{document}x\end{document}")
+    assert latex.find_main(tmp_path).name == "paper.tex"
+
+
+def test_fix_input_extensions(tmp_path):
+    (tmp_path / "sections").mkdir()
+    (tmp_path / "sections" / "1.abstract.tex").write_text("x")
+    out = latex.fix_input_extensions(r"\input{sections/1.abstract}\input{missing}", [tmp_path])
+    assert out == r"\input{sections/1.abstract.tex}\input{missing}"
+
+
+def test_drop_style_redefinitions_keeps_lookalikes():
+    t = (r"\def\section{\@startsection{section}{1}{\z@}{-2ex}{1ex}{\bf}}"
+         r"\def\sectionmark#1{keep}"
+         r"\renewenvironment{abstract}{\begin{quote}}{\end{quote}}"
+         r"\newenvironment{mine}{a}{b}")
+    assert latex.drop_style_redefinitions(t) == r"\def\sectionmark#1{keep}\newenvironment{mine}{a}{b}"
+
+
+def test_drop_template_packages_only_local_venue_styles(tmp_path):
+    (tmp_path / "iclr2026_conference.sty").write_text("x")
+    out = latex.drop_template_packages(
+        r"\usepackage{iclr2026_conference,times}\usepackage{neurips_2025}\usepackage{amsmath}", [tmp_path])
+    assert out == r"\usepackage{times}\usepackage{neurips_2025}\usepackage{amsmath}"
+
+
+def test_strip_comments():
+    src = "50\\% b % note\n   c\\includegraphics[%\n  width=1]{x}\n\\begin{verbatim}\n% keep\n\\end{verbatim}\nd \\\\% t\ne"
+    assert latex.strip_comments(src) == (
+        "50\\% b c\\includegraphics[width=1]{x}\n\\begin{verbatim}\n% keep\n\\end{verbatim}\nd \\\\e")
+
+
+def test_register_assignments_removed_but_math_kept():
+    out = latex.sanitize_text(r"\global\hyphenpenalty=1000 \parskip=2pt plus 1pt $\Delta=0.5$ $\lambda=0.1$")
+    assert "hyphenpenalty" not in out and "parskip" not in out
+    assert r"$\Delta=0.5$" in out and r"$\lambda=0.1$" in out
+
+
+def test_tikzfig_and_color_env():
+    out = latex.sanitize_text(
+        r"a \[ \scalebox{0.8}{\tikzfig{x}} \] b \[ x^2 \] \ctikzfig{y} \def\bR{\begin{color}{red}}\def\e{\end{color}}")
+    assert out.count("[figure drawing omitted]") == 2
+    assert r"\[ x^2 \]" in out and "color}" not in out

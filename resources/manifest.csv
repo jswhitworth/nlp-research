@@ -1,6 +1,6 @@
 id,thread,title,authors,venue_year,source_type,source_id,url,fetch_url
 lrh-geometry,01-concept-geometry,The Linear Representation Hypothesis and the Geometry of Large Language Models,"Park, Choe, Veitch",ICML 2024,arxiv,2311.03658,https://arxiv.org/abs/2311.03658,https://arxiv.org/pdf/2311.03658
-geometry-of-concepts-dissertation,01-concept-geometry,The Geometry of Concepts in Large Language Models,University of Chicago dissertation,2026,repository,6fw2k-5cp75,https://knowledge.uchicago.edu/records/6fw2k-5cp75,
+geometry-of-concepts-dissertation,01-concept-geometry,The Geometry of Concepts in Large Language Models,Kiho Park,2026,pdf,6fw2k-5cp75,https://knowledge.uchicago.edu/records/6fw2k-5cp75,https://knowledge.uchicago.edu/records/6fw2k-5cp75/files/Kiho_Park_UChicago_PhD_Dissertation.pdf
 lattice-representation,01-concept-geometry,The Lattice Representation Hypothesis of Large Language Models,Bo Xiong,ICLR 2026,arxiv,2603.01227,https://arxiv.org/abs/2603.01227,https://arxiv.org/pdf/2603.01227
 hierarchical-concepts,01-concept-geometry,Linear Representations of Hierarchical Concepts in Language Models,"Sakata, Heinzerling, Ito, Yokoi, Inui",2026,arxiv,2604.07886,https://arxiv.org/abs/2604.07886,https://arxiv.org/pdf/2604.07886
 concepts-whisper,01-concept-geometry,Concepts Whisper While Syntax Shouts: Spectral Anti-Concentration and the Dual Geometry of Transformer Representations,,2026,arxiv,2605.01609,https://arxiv.org/abs/2605.01609,https://arxiv.org/pdf/2605.01609

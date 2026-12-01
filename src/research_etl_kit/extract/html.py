@@ -6,6 +6,7 @@ import re
 import time
 from pathlib import Path
 
+import lxml.etree
 import lxml.html
 
 from ..schema import Reference
@@ -25,7 +26,13 @@ def extract(raw: Path, work: Path) -> Extraction | None:
     if not src.exists():
         return None
     t0 = time.perf_counter()
-    tree = lxml.html.fromstring(src.read_bytes())
+    data = src.read_bytes()
+    if not data.strip():
+        return None
+    try:
+        tree = lxml.html.fromstring(data)
+    except lxml.etree.ParserError:  # e.g. "Document is empty" placeholder pages
+        return None
     article = (tree.xpath("//article") or [tree])[0]
     if not article.xpath(".//*[contains(@class,'ltx_para') or contains(@class,'ltx_p')]"):
         return None  # arXiv returned a placeholder page (no HTML rendering)

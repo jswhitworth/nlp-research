@@ -73,14 +73,27 @@ sections, references, quality metrics (`words`, `sections`, `math_spans`, `garbl
 
 ## Known limitations
 
-- LaTeX that pandoc can't parse falls back to arXiv HTML. Before conversion, `latex.sanitize_text`
-  rewrites known problems in the unpacked copy:
-  - LyX-style `\global\long\def` becomes `\def`
-  - `\newcolumntype` columns become `p{…}`/`l`
-  - TikZ/pgfplots drawings are replaced by `[figure drawing omitted]`
-  - `\lstinline` becomes `\texttt` (pandoc can hang on it inside math)
+- LaTeX that pandoc can't parse falls back to arXiv HTML, then PDF. Before conversion,
+  `extract/latex.py` repairs known problems in the unpacked copy (never in `data/raw`):
+  - **Main file:** the main file is the one with `\begin{document}`, even when
+    `\documentclass` is in an `\input` preamble.
+  - **Inputs:** dotted names such as `\input{sections/1.abstract}` get `.tex` added; pandoc
+    otherwise skips them silently.
+  - **Comments:** TeX comments are removed outside verbatim blocks (pandoc fails on `%` inside
+    optional arguments).
+  - **Venue templates:** local style files such as ICLR, NeurIPS and TMLR are not loaded. In
+    other local `.sty`/`.cls` files, redefinitions of `\section` and of standard environments
+    like `abstract` are dropped. These lose headings or make pandoc loop forever.
+  - **Macros:** LyX's `\global\long\def` becomes `\def`. `\newcolumntype` columns become
+    `p{…}`/`l`. `\lstinline` becomes `\texttt`. `color` environments are removed. Layout
+    registers on an explicit list (`\hyphenpenalty=…`) are removed.
+  - **Drawings:** TikZ, pgfplots and TikZiT drawings become `[figure drawing omitted]`, along
+    with any display-math block that wrapped them.
 
-  Add new patterns there, with a test.
+  Add new patterns there, with a test. Never use a generic `\name=value` rule, because it
+  deletes math like `$\lambda=0.1$`.
+- Sources with real LaTeX errors (e.g. `\begin{lemma}` closed by `\end{proposition}` in
+  `distilling-text-circuits`) are not repaired, so those papers use PDF text.
 - Word counts are not comparable across extractors. arXiv HTML keeps the reference list in the
   body, and its MathML adds tokens. LaTeX output stores references separately.
 - Figure images are not extracted; captions are kept as `**Figure:** …` paragraphs.
