@@ -1,0 +1,867 @@
+{
+ "wordnet_version": "3.0",
+ "nltk_data_commit": "550b6625bcef1f2abff2ff770a5a0d272c9c6b2a",
+ "license": "WordNet 3.0 Copyright 2006 by Princeton University. See WORDNET_LICENSE.",
+ "root": "feline.n.01",
+ "synsets": {
+  "abyssinian.n.01": {
+   "offset": 2124313,
+   "pos": "n",
+   "definition": "a small slender short-haired breed of African origin having brownish fur with a reddish undercoat",
+   "lemmas": [
+    "Abyssinian",
+    "Abyssinian cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "alley_cat.n.01": {
+   "offset": 2122510,
+   "pos": "n",
+   "definition": "a homeless cat",
+   "lemmas": [
+    "alley cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "angora.n.04": {
+   "offset": 2123478,
+   "pos": "n",
+   "definition": "a long-haired breed of cat similar to the Persian cat",
+   "lemmas": [
+    "Angora",
+    "Angora cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "bengal_tiger.n.01": {
+   "offset": 2129837,
+   "pos": "n",
+   "definition": "southern short-haired tiger",
+   "lemmas": [
+    "Bengal tiger"
+   ],
+   "hypernyms": [
+    "tiger.n.02"
+   ],
+   "hyponyms": []
+  },
+  "big_cat.n.01": {
+   "offset": 2127808,
+   "pos": "n",
+   "definition": "any of several large cats typically able to roar and living in the wild",
+   "lemmas": [
+    "big cat",
+    "cat"
+   ],
+   "hypernyms": [
+    "feline.n.01"
+   ],
+   "hyponyms": [
+    "cheetah.n.01",
+    "jaguar.n.01",
+    "leopard.n.02",
+    "liger.n.01",
+    "lion.n.01",
+    "saber-toothed_tiger.n.01",
+    "snow_leopard.n.01",
+    "tiger.n.02",
+    "tiglon.n.01"
+   ]
+  },
+  "blue_point_siamese.n.01": {
+   "offset": 2123785,
+   "pos": "n",
+   "definition": "Siamese cat having a bluish cream-colored body and dark grey points",
+   "lemmas": [
+    "blue point Siamese"
+   ],
+   "hypernyms": [
+    "siamese_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "bobcat.n.01": {
+   "offset": 2127482,
+   "pos": "n",
+   "definition": "small lynx of North America",
+   "lemmas": [
+    "bobcat",
+    "bay lynx",
+    "Lynx rufus"
+   ],
+   "hypernyms": [
+    "lynx.n.02"
+   ],
+   "hyponyms": []
+  },
+  "burmese_cat.n.01": {
+   "offset": 2123917,
+   "pos": "n",
+   "definition": "a short-haired breed with body similar to the Siamese cat but having a solid dark brown or grey coat",
+   "lemmas": [
+    "Burmese cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "canada_lynx.n.01": {
+   "offset": 2127381,
+   "pos": "n",
+   "definition": "of northern North America",
+   "lemmas": [
+    "Canada lynx",
+    "Lynx canadensis"
+   ],
+   "hypernyms": [
+    "lynx.n.02"
+   ],
+   "hyponyms": []
+  },
+  "caracal.n.01": {
+   "offset": 2127678,
+   "pos": "n",
+   "definition": "of deserts of northern Africa and southern Asia",
+   "lemmas": [
+    "caracal",
+    "desert lynx",
+    "Lynx caracal"
+   ],
+   "hypernyms": [
+    "lynx.n.02"
+   ],
+   "hyponyms": []
+  },
+  "cat.n.01": {
+   "offset": 2121620,
+   "pos": "n",
+   "definition": "feline mammal usually having thick soft fur and no ability to roar: domestic cats; wildcats",
+   "lemmas": [
+    "cat",
+    "true cat"
+   ],
+   "hypernyms": [
+    "feline.n.01"
+   ],
+   "hyponyms": [
+    "domestic_cat.n.01",
+    "wildcat.n.03"
+   ]
+  },
+  "cheetah.n.01": {
+   "offset": 2130308,
+   "pos": "n",
+   "definition": "long-legged spotted cat of Africa and southwestern Asia having nonretractile claws; the swiftest mammal; can be trained to run down game",
+   "lemmas": [
+    "cheetah",
+    "chetah",
+    "Acinonyx jubatus"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "common_lynx.n.01": {
+   "offset": 2127292,
+   "pos": "n",
+   "definition": "of northern Eurasia",
+   "lemmas": [
+    "common lynx",
+    "Lynx lynx"
+   ],
+   "hypernyms": [
+    "lynx.n.02"
+   ],
+   "hyponyms": []
+  },
+  "cougar.n.01": {
+   "offset": 2125311,
+   "pos": "n",
+   "definition": "large American feline resembling a lion",
+   "lemmas": [
+    "cougar",
+    "puma",
+    "catamount",
+    "mountain lion",
+    "painter",
+    "panther",
+    "Felis concolor"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "domestic_cat.n.01": {
+   "offset": 2121808,
+   "pos": "n",
+   "definition": "any domesticated member of the genus Felis",
+   "lemmas": [
+    "domestic cat",
+    "house cat",
+    "Felis domesticus",
+    "Felis catus"
+   ],
+   "hypernyms": [
+    "cat.n.01",
+    "domestic_animal.n.01"
+   ],
+   "hyponyms": [
+    "abyssinian.n.01",
+    "alley_cat.n.01",
+    "angora.n.04",
+    "burmese_cat.n.01",
+    "egyptian_cat.n.01",
+    "kitty.n.04",
+    "maltese.n.03",
+    "manx.n.02",
+    "mouser.n.01",
+    "persian_cat.n.01",
+    "siamese_cat.n.01",
+    "tabby.n.01",
+    "tabby.n.02",
+    "tiger_cat.n.02",
+    "tom.n.02",
+    "tortoiseshell.n.03"
+   ]
+  },
+  "egyptian_cat.n.01": {
+   "offset": 2124075,
+   "pos": "n",
+   "definition": "a domestic cat of Egypt",
+   "lemmas": [
+    "Egyptian cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "european_wildcat.n.01": {
+   "offset": 2125081,
+   "pos": "n",
+   "definition": "bushy-tailed wildcat of Europe that resembles the domestic cat and is regarded as the ancestor of the domestic cat",
+   "lemmas": [
+    "European wildcat",
+    "catamountain",
+    "Felis silvestris"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "false_saber-toothed_tiger.n.01": {
+   "offset": 2131211,
+   "pos": "n",
+   "definition": "North American cat of the Miocene and Pliocene; much earlier and less specialized than members of the genus Smiledon",
+   "lemmas": [
+    "false saber-toothed tiger"
+   ],
+   "hypernyms": [
+    "saber-toothed_tiger.n.01"
+   ],
+   "hyponyms": []
+  },
+  "feline.n.01": {
+   "offset": 2120997,
+   "pos": "n",
+   "definition": "any of various lithe-bodied roundheaded fissiped mammals, many with retractile claws",
+   "lemmas": [
+    "feline",
+    "felid"
+   ],
+   "hypernyms": [
+    "carnivore.n.01"
+   ],
+   "hyponyms": [
+    "big_cat.n.01",
+    "cat.n.01"
+   ]
+  },
+  "gib.n.02": {
+   "offset": 2122810,
+   "pos": "n",
+   "definition": "a castrated tomcat",
+   "lemmas": [
+    "gib"
+   ],
+   "hypernyms": [
+    "tom.n.02"
+   ],
+   "hyponyms": []
+  },
+  "jaguar.n.01": {
+   "offset": 2128925,
+   "pos": "n",
+   "definition": "a large spotted feline of tropical America similar to the leopard; in some classifications considered a member of the genus Felis",
+   "lemmas": [
+    "jaguar",
+    "panther",
+    "Panthera onca",
+    "Felis onca"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "jaguarundi.n.01": {
+   "offset": 2125689,
+   "pos": "n",
+   "definition": "long-bodied long-tailed tropical American wildcat",
+   "lemmas": [
+    "jaguarundi",
+    "jaguarundi cat",
+    "jaguarondi",
+    "eyra",
+    "Felis yagouaroundi"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "jungle_cat.n.01": {
+   "offset": 2126028,
+   "pos": "n",
+   "definition": "small Asiatic wildcat",
+   "lemmas": [
+    "jungle cat",
+    "Felis chaus"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "kaffir_cat.n.01": {
+   "offset": 2125872,
+   "pos": "n",
+   "definition": "widely distributed wildcat of Africa and Asia Minor",
+   "lemmas": [
+    "kaffir cat",
+    "caffer cat",
+    "Felis ocreata"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "kitty.n.04": {
+   "offset": 2122298,
+   "pos": "n",
+   "definition": "informal terms referring to a domestic cat",
+   "lemmas": [
+    "kitty",
+    "kitty-cat",
+    "puss",
+    "pussy",
+    "pussycat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "leopard.n.02": {
+   "offset": 2128385,
+   "pos": "n",
+   "definition": "large feline of African and Asian forests usually having a tawny coat with black spots",
+   "lemmas": [
+    "leopard",
+    "Panthera pardus"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": [
+    "leopardess.n.01",
+    "panther.n.02"
+   ]
+  },
+  "leopard_cat.n.01": {
+   "offset": 2126317,
+   "pos": "n",
+   "definition": "small spotted wildcat of southern Asia and Malaysia",
+   "lemmas": [
+    "leopard cat",
+    "Felis bengalensis"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "leopardess.n.01": {
+   "offset": 2128598,
+   "pos": "n",
+   "definition": "female leopard",
+   "lemmas": [
+    "leopardess"
+   ],
+   "hypernyms": [
+    "leopard.n.02"
+   ],
+   "hyponyms": []
+  },
+  "liger.n.01": {
+   "offset": 2129991,
+   "pos": "n",
+   "definition": "offspring of a male lion and a female tiger",
+   "lemmas": [
+    "liger"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "lion.n.01": {
+   "offset": 2129165,
+   "pos": "n",
+   "definition": "large gregarious predatory feline of Africa and India having a tawny coat with a shaggy mane in the male",
+   "lemmas": [
+    "lion",
+    "king of beasts",
+    "Panthera leo"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": [
+    "lion_cub.n.01",
+    "lioness.n.01",
+    "lionet.n.01"
+   ]
+  },
+  "lion_cub.n.01": {
+   "offset": 1322898,
+   "pos": "n",
+   "definition": "a young lion",
+   "lemmas": [
+    "lion cub"
+   ],
+   "hypernyms": [
+    "cub.n.03",
+    "lion.n.01"
+   ],
+   "hyponyms": []
+  },
+  "lioness.n.01": {
+   "offset": 2129463,
+   "pos": "n",
+   "definition": "a female lion",
+   "lemmas": [
+    "lioness"
+   ],
+   "hypernyms": [
+    "lion.n.01"
+   ],
+   "hyponyms": []
+  },
+  "lionet.n.01": {
+   "offset": 2129530,
+   "pos": "n",
+   "definition": "a small or young lion",
+   "lemmas": [
+    "lionet"
+   ],
+   "hypernyms": [
+    "lion.n.01"
+   ],
+   "hyponyms": []
+  },
+  "lynx.n.02": {
+   "offset": 2127052,
+   "pos": "n",
+   "definition": "short-tailed wildcats with usually tufted ears; valued for their fur",
+   "lemmas": [
+    "lynx",
+    "catamount"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": [
+    "bobcat.n.01",
+    "canada_lynx.n.01",
+    "caracal.n.01",
+    "common_lynx.n.01",
+    "spotted_lynx.n.01"
+   ]
+  },
+  "maltese.n.03": {
+   "offset": 2124157,
+   "pos": "n",
+   "definition": "a term applied indiscriminately in the United States to any short-haired bluish-grey cat",
+   "lemmas": [
+    "Maltese",
+    "Maltese cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "manul.n.01": {
+   "offset": 2126787,
+   "pos": "n",
+   "definition": "small wildcat of the mountains of Siberia and Tibet and Mongolia",
+   "lemmas": [
+    "manul",
+    "Pallas's cat",
+    "Felis manul"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "manx.n.02": {
+   "offset": 2124484,
+   "pos": "n",
+   "definition": "a short-haired tailless breed of cat believed to originate on the Isle of Man",
+   "lemmas": [
+    "Manx",
+    "Manx cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "margay.n.01": {
+   "offset": 2126640,
+   "pos": "n",
+   "definition": "small spotted wildcat found from Texas to Brazil",
+   "lemmas": [
+    "margay",
+    "margay cat",
+    "Felis wiedi"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "mouser.n.01": {
+   "offset": 2122430,
+   "pos": "n",
+   "definition": "a cat proficient at mousing",
+   "lemmas": [
+    "mouser"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "ocelot.n.01": {
+   "offset": 2125494,
+   "pos": "n",
+   "definition": "nocturnal wildcat of Central America and South America having a dark-spotted buff-brown coat",
+   "lemmas": [
+    "ocelot",
+    "panther cat",
+    "Felis pardalis"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "panther.n.02": {
+   "offset": 2128669,
+   "pos": "n",
+   "definition": "a leopard in the black color phase",
+   "lemmas": [
+    "panther"
+   ],
+   "hypernyms": [
+    "leopard.n.02"
+   ],
+   "hyponyms": []
+  },
+  "persian_cat.n.01": {
+   "offset": 2123394,
+   "pos": "n",
+   "definition": "a long-haired breed of cat",
+   "lemmas": [
+    "Persian cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "saber-toothed_tiger.n.01": {
+   "offset": 2130545,
+   "pos": "n",
+   "definition": "any of many extinct cats of the Old and New Worlds having long swordlike upper canine teeth; from the Oligocene through the Pleistocene",
+   "lemmas": [
+    "saber-toothed tiger",
+    "sabertooth"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": [
+    "false_saber-toothed_tiger.n.01",
+    "smiledon_californicus.n.01"
+   ]
+  },
+  "sand_cat.n.01": {
+   "offset": 2125010,
+   "pos": "n",
+   "definition": "a desert wildcat",
+   "lemmas": [
+    "sand cat"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "serval.n.01": {
+   "offset": 2126139,
+   "pos": "n",
+   "definition": "slender long-legged African wildcat having large untufted ears and tawny black-spotted coat",
+   "lemmas": [
+    "serval",
+    "Felis serval"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "siamese_cat.n.01": {
+   "offset": 2123597,
+   "pos": "n",
+   "definition": "a slender short-haired blue-eyed breed of cat having a pale coat with dark ears paws face and tail tip",
+   "lemmas": [
+    "Siamese cat",
+    "Siamese"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": [
+    "blue_point_siamese.n.01"
+   ]
+  },
+  "smiledon_californicus.n.01": {
+   "offset": 2130925,
+   "pos": "n",
+   "definition": "North American sabertooth; culmination of sabertooth development",
+   "lemmas": [
+    "Smiledon californicus"
+   ],
+   "hypernyms": [
+    "saber-toothed_tiger.n.01"
+   ],
+   "hyponyms": []
+  },
+  "snow_leopard.n.01": {
+   "offset": 2128757,
+   "pos": "n",
+   "definition": "large feline of upland central Asia having long thick whitish fur",
+   "lemmas": [
+    "snow leopard",
+    "ounce",
+    "Panthera uncia"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "spotted_lynx.n.01": {
+   "offset": 2127586,
+   "pos": "n",
+   "definition": "of southern Europe",
+   "lemmas": [
+    "spotted lynx",
+    "Lynx pardina"
+   ],
+   "hypernyms": [
+    "lynx.n.02"
+   ],
+   "hyponyms": []
+  },
+  "tabby.n.01": {
+   "offset": 2123045,
+   "pos": "n",
+   "definition": "a cat with a grey or tawny coat mottled with black",
+   "lemmas": [
+    "tabby",
+    "tabby cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "tabby.n.02": {
+   "offset": 2122878,
+   "pos": "n",
+   "definition": "female cat",
+   "lemmas": [
+    "tabby",
+    "queen"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "tiger.n.02": {
+   "offset": 2129604,
+   "pos": "n",
+   "definition": "large feline of forests in most of Asia having a tawny coat with black stripes; endangered",
+   "lemmas": [
+    "tiger",
+    "Panthera tigris"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": [
+    "bengal_tiger.n.01",
+    "tiger_cub.n.01",
+    "tigress.n.01"
+   ]
+  },
+  "tiger_cat.n.01": {
+   "offset": 2126465,
+   "pos": "n",
+   "definition": "medium-sized wildcat of Central America and South America having a dark-striped coat",
+   "lemmas": [
+    "tiger cat",
+    "Felis tigrina"
+   ],
+   "hypernyms": [
+    "wildcat.n.03"
+   ],
+   "hyponyms": []
+  },
+  "tiger_cat.n.02": {
+   "offset": 2123159,
+   "pos": "n",
+   "definition": "a cat having a striped coat",
+   "lemmas": [
+    "tiger cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "tiger_cub.n.01": {
+   "offset": 1323068,
+   "pos": "n",
+   "definition": "a young tiger",
+   "lemmas": [
+    "tiger cub"
+   ],
+   "hypernyms": [
+    "cub.n.03",
+    "tiger.n.02"
+   ],
+   "hyponyms": []
+  },
+  "tiglon.n.01": {
+   "offset": 2130086,
+   "pos": "n",
+   "definition": "offspring of a male tiger and a female lion",
+   "lemmas": [
+    "tiglon",
+    "tigon"
+   ],
+   "hypernyms": [
+    "big_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "tigress.n.01": {
+   "offset": 2129923,
+   "pos": "n",
+   "definition": "a female tiger",
+   "lemmas": [
+    "tigress"
+   ],
+   "hypernyms": [
+    "tiger.n.02"
+   ],
+   "hyponyms": []
+  },
+  "tom.n.02": {
+   "offset": 2122725,
+   "pos": "n",
+   "definition": "male cat",
+   "lemmas": [
+    "tom",
+    "tomcat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": [
+    "gib.n.02"
+   ]
+  },
+  "tortoiseshell.n.03": {
+   "offset": 2123242,
+   "pos": "n",
+   "definition": "a cat having black and cream-colored and yellowish markings",
+   "lemmas": [
+    "tortoiseshell",
+    "tortoiseshell-cat",
+    "calico cat"
+   ],
+   "hypernyms": [
+    "domestic_cat.n.01"
+   ],
+   "hyponyms": []
+  },
+  "wildcat.n.03": {
+   "offset": 2124623,
+   "pos": "n",
+   "definition": "any small or medium-sized cat resembling the domestic cat and living in the wild",
+   "lemmas": [
+    "wildcat"
+   ],
+   "hypernyms": [
+    "cat.n.01"
+   ],
+   "hyponyms": [
+    "cougar.n.01",
+    "european_wildcat.n.01",
+    "jaguarundi.n.01",
+    "jungle_cat.n.01",
+    "kaffir_cat.n.01",
+    "leopard_cat.n.01",
+    "lynx.n.02",
+    "manul.n.01",
+    "margay.n.01",
+    "ocelot.n.01",
+    "sand_cat.n.01",
+    "serval.n.01",
+    "tiger_cat.n.01"
+   ]
+  }
+ }
+}

@@ -4,6 +4,8 @@ Status: draft plan for 2027 · Written 2026-12-01 · Source: the 40 processed do
 
 Updated 2026-12-01: added `platos-key` (Hazy Research, "Plato's Key"). It is the corpus's first *functional* test of cross-model concept transfer and changes A-5, A-6, principle 6, evidence level L6, the controls, the targets and bridges B5, B6 and B9.
 
+Updated 2026-12-01 (P0): the §10 decisions are settled and P0 is implemented as `src/ontokit/` (see `ONTOKIT.md`). §11 lists where the implementation departs from this plan.
+
 ## 0. Scope and how to read this
 
 **What "ontology research" means here.** The reading list has no thread called "ontology". The whole corpus, though, is about the questions an ontology toolkit has to answer:
@@ -457,7 +459,7 @@ World-model and compositional claims use a parallel ladder: *executes* → *pass
 | G-10 | 17 models, BATS concepts | mean Gini −0.282, all negative (concepts-whisper#15) |
 | G-7 | Temporal entity suite + cities | date → circular, duration → log-linear, cities → sphere (shape-happens#17, #24) |
 | A-2 | WIT-1024, PRH model set | calibrated linear CKA vs capability r 0.86 → 0.45; mutual kNN ≈ 0.85 (aristotelian-view#25) |
-| A-3 | WIT-1M / LAION-15M | cross-modal mutual kNN 0.135 → 0.008 at fixed k (platos-cave#3) |
+| A-3 | WIT-1024 vs WIT-1M (also LAION-15M) | cross-modal mutual kNN 0.135 → 0.008 at fixed k = 10 (platos-cave#7) |
 | A-5 | Factual recall, 16 relations (rebuild: no data released) | transfer median 41% vs self-swap 55% (73% retained); random and shuffled rotations far below; mutual-kNN-selected layers 4.5% (platos-key#2) |
 | A-6 | Same, 3-model chains; PCA compression | chains keep 99% of direct accuracy; top-256 PCs keep 74% (platos-key#3) |
 | D-4 | 15 circuit-tracer reference graphs (Gemma-2-2B) | Feature Detection 80.8–83.1% at human-comparable group sizes vs human 66.6% (llms-annotate-graphs#7) |
@@ -600,3 +602,34 @@ These need an owner's call before P0. A recommendation is given for each.
 3. **Primary PPL.** Recommendation: a backend-neutral IR with Pyro first (LLMs write Python more reliably, prob-programs-inductive#5) and WebPPL second (the MSA artifacts).
 4. **How far to go with the compositional layer.** Recommendation: a lambeq adapter plus the C-5 harness only, until B3 shows that circuit wires can be grounded in LLM internals.
 5. **Store.** Recommendation: DuckDB/Parquet for records plus safetensors for vectors. This is local-first and fits the git-ignored `data/` convention.
+
+---
+
+## 11. P0 implementation notes (2026-12-01)
+
+**§10 decisions as taken**
+1. Repo layout: `ontokit` is a second package at `src/ontokit/` in the *same* `pyproject.toml`, not a uv workspace member (a member needs its own project directory). Heavy dependencies are extras.
+2. Default models: Gemma-2-2B and Llama-3.1-8B, pinned by commit in `src/ontokit/models/registry.yaml`.
+3. Primary PPL and 4. the compositional layer: not started.
+5. Store: DuckDB/Parquet records plus safetensors vectors under `data/ontokit/`.
+
+**Where the implementation departs from this plan** (all *speculative*: our design, not a paper's)
+
+- **§4.6 evidence levels are a per-rung profile, not one level.** The plan's own §1.2 shows decodable, structured and causal dissociating, so "highest level reached" would hide the main finding. Each subject has a status per rung: supported, refuted, inconclusive, mixed or untested.
+- **Evidence is assessed by a versioned rule, not declared.** Records store the value, n, confidence interval and null baselines (as sampled distributions where applicable); the rule compares against the null's tail quantile (§1.5; aristotelian-view#16–#20). The schema's per-level requirements only make a record assessable.
+- **§4.3 `Concept.evidence` and `TransferMap.evidence` are gone.** Evidence points at its subjects, one way, so the ledger is append-only and adding evidence does not change a concept's hash.
+- **§4.3 `Concept.groundings` is gone.** Groundings are top-level records with typed columns, because principle 4 (sweep every locus) produces hundreds per concept.
+- **Concept ids are opaque**, and names such as `animal.n.01` are aliases, to match principle 1.
+- **`Locus.basis` is split** into `site` (where in the network) and `basis` (which coordinates). `Grounding.geometry` is named `inner_product`.
+- **New records:** `Dataset` (content hash, licence, synthetic and LLM-generated flags, for principle 9) and `Scope` on evidence (the limits §9 says to record).
+- **Exit criterion strengthened:** the round trip carries a real measurement (a difference-of-means probe with a shuffled-label null) rather than a dummy grounding. On random tiny models its value means nothing; it tests the path.
+
+**Found while seeding §6:** the Plato's Cave numbers are in platos-cave#7 (fixed above; §6 said #3). All other §6 numbers were re-checked against their sections and match. lrh-geometry#17's 27 concepts are 22 from BATS 3.0 plus 4 language pairs and one frequency pair.
+
+**Recommended changes to later phases**
+
+- P1 should start by loading Gemma-2-2B and running the hook-point identity tests on it. Gemma-2 normalizes sublayer outputs before the residual add, so `attn_out` and `mlp_out` are not residual contributions there, which matters for G-5 and for any per-component attribution.
+- P1 needs batching in the activation cache before G-2's 100K random pairs are practical.
+- The required baseline names per level (`random_matched`, `influence_topk`, `self_swap`, …) are a P0 convention. P1's control suite should own them, and bump the evidence rule version when it does.
+- `TransferMap`, `Assertion` and `ManifoldChart` are marked provisional. Each should be revisited in the phase that first produces one (P2, P4, P2), before data accumulates.
+- Tolerances in `bench/targets.yaml` are provisional. Set them from observed seed-to-seed variation in P1.
