@@ -117,5 +117,8 @@ It is not a finding: P0 has only run it on random tiny models and on synthetic d
   on Gemma-2-2B.
 - MPS and CUDA are selected and keyed correctly, and the cache test passes on MPS; no
   CUDA machine has run it.
+- Recomputing a run gives identical bytes on CPU with one prompt at a time, which is all P0
+  tests. On a GPU, and once batching exists, expect agreement within a tolerance instead; the
+  digest still identifies the stored bytes exactly (plan §8.1).
 - There is no schema migration: a stored graph with another `schema_version` is refused.
 - Tolerances, phases and hardware tiers in `targets.yaml` are our estimates.

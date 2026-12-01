@@ -588,13 +588,30 @@ Nothing in P1 can produce a real result until a real model has been run, and no 
 | # | Deliverable | Notes |
 |---|---|---|
 | 1 | Pod bootstrap script | Clone the repo, `uv sync --extra models`, read the Hugging Face token from the environment, point the Hugging Face cache at the network volume. No secrets in git. |
-| 2 | Batched activation caching | Paying per GPU-hour makes this the first code change. Open question to settle in the design step: batching must not change what a run key means. Either batch only prompts of equal token length (no padding) and check that the activations digest matches the unbatched run, or make batch size part of the key. |
+| 2 | Batched activation caching | Paying per GPU-hour makes this the first code change. Batch only prompts of equal token length, so nothing is padded; batch size stays out of the key; agreement with unbatched runs is checked against a measured tolerance. See "Batching and what the cache guarantees" below. |
 | 3 | Cache pack and unpack | One archive per run (run file, shards, digest); unpack verifies the digest. One file per prompt is too slow to copy at 100K prompts. The transfer tool itself (rsync, object storage) is not prescribed. |
 | 4 | Job format | An experiment file that a pod runs end to end with one command, producing a concept graph and a cache pack. The laptop merges the graph into its store; merging is idempotent and a conflicting id is an error. Each job records GPU type, wall time and library versions. |
 | 5 | Real-model checks | A test marked `gated`, run only on a pod: the hook-point identities of `tests/ontokit/test_hooks.py` on Gemma-2-2B and Llama-3.1-8B at their pinned revisions. This closes the item P0 left unverified (§11). |
 
+**Batching and what the cache guarantees** (decided 2026-12-01)
+
+- **Bucket by token length; never pad.** Padding is where silent, large errors come from: attention masks, left versus right padding, and "last token" meaning a different index in each row. Without padding the hook code runs unchanged and token positions stay exact. Short prompts such as WordNet lemmas fall into few lengths, so buckets are large. Batches should be sized by a token budget, not a prompt count.
+- **Batch size is not part of any key.** It is an execution detail, like the GPU model. Keying on it would recompute everything whenever it changed, and would still not give identical bytes, since results can also shift with which prompts share a batch, the card and the library version.
+- **Agreement is checked against a tolerance, not a digest.** On a GPU the same prompt computed in a different batch is expected to differ in the last bits, because libraries choose kernels by shape; half precision makes this more visible. *Not yet measured for these models.* Each run therefore recomputes a small seeded sample of prompts unbatched and records the largest deviation in its run file. Each shard records how it was computed (batch size, GPU, library versions), because one run can reuse shards from earlier runs.
+
+| Thing | What it guarantees |
+|---|---|
+| Run key | The same request. |
+| Activations digest | The same stored bytes. It verifies a pod-to-laptop copy exactly. |
+| Recomputing | Agreement within the tolerance recorded for the run, not identical bytes. |
+
+The cache is therefore the record: activations are treated like a hashed dataset, computed once and reused, not re-derived. P0's "reproducible by hash" was shown on CPU with one prompt at a time and is not claimed for GPU recomputation.
+
+**Precision.** Gemma-2-2B runs in float32 (about 10 GB, well within a 24 GB card), which keeps batch-dependent differences far smaller than half precision does. Llama-3.1-8B runs in bfloat16, since float32 needs about 32 GB.
+
 **Exit criteria**
 - On a pod, the hook identities hold for both default models at their pinned revisions.
+- Batched and unbatched caching agree within a stated tolerance: in a CPU test on the tiny models, and on a pod for both default models, with the measured deviation recorded in the run file.
 - A cache run computed on a pod, packed, copied and unpacked on the laptop is a hit there with the same activations digest, and the P0 slice (`ground_contrast`) runs from it on CPU with no model loaded.
 - A job killed part-way resumes without recomputing finished prompts.
 - One WordNet contrast is grounded on Gemma-2-2B, giving the first evidence record measured on a real model. It is a single L1 result under the P0 slice's known limits (bare lemmas, split by lemma), not yet a reproduction target.
@@ -671,6 +688,7 @@ These need an owner's call before P0. A recommendation is given for each.
 - **Concept ids are opaque**, and names such as `animal.n.01` are aliases, to match principle 1.
 - **`Locus.basis` is split** into `site` (where in the network) and `basis` (which coordinates). `Grounding.geometry` is named `inner_product`.
 - **New records:** `Dataset` (content hash, licence, synthetic and LLM-generated flags, for principle 9) and `Scope` on evidence (the limits §9 says to record).
+- **"Cache reproducible by hash" is narrower than it sounds.** P0 shows it on CPU with one prompt at a time. On a GPU, recomputation is expected to agree within a tolerance, not bit for bit, so §8.1 defines what the key, the digest and a recompute each guarantee.
 - **Exit criterion strengthened:** the round trip carries a real measurement (a difference-of-means probe with a shuffled-label null) rather than a dummy grounding. On random tiny models its value means nothing; it tests the path.
 
 **Found while seeding §6:** the Plato's Cave numbers are in platos-cave#7 (fixed above; §6 said #3). All other §6 numbers were re-checked against their sections and match. lrh-geometry#17's 27 concepts are 22 from BATS 3.0 plus 4 language pairs and one frequency pair.
