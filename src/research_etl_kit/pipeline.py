@@ -40,6 +40,7 @@ def extract_entry(e: Entry, only: list[str] | None = None) -> Outcome:
             res.errors[name] = f"{type(exc).__name__}: {exc}"
             (out_dir / f"{name}.error.txt").write_text(traceback.format_exc())
             continue
+        (out_dir / f"{name}.error.txt").unlink(missing_ok=True)  # clear stale failures
         if x is None:
             continue
         doc = build(e, x, sha256(raw / x.input_file) if (raw / x.input_file).exists() else "")

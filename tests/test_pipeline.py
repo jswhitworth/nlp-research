@@ -72,3 +72,72 @@ def test_sanitize_lyx_defs(tmp_path):
     (tmp_path / "a.tex").write_text(r"\global\long\def\floor#1{x}")
     latex.sanitize(tmp_path)
     assert (tmp_path / "a.tex").read_text() == r"\def\floor#1{x}"
+
+
+def test_expand_column_types():
+    t = (r"\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}" "\n"
+         r"\newcolumntype{C}{>{\centering\arraybackslash}X}" "\n"
+         r"\begin{tabular}{L{3cm}|C|p{2cm}}a\end{tabular}"
+         r"\begin{tabularx}{\linewidth}{CL{1in}}b\end{tabularx}")
+    out = latex.expand_column_types(t)
+    assert "newcolumntype" not in out
+    assert r"\begin{tabular}{p{3cm}|l|p{2cm}}" in out
+    assert r"\begin{tabularx}{\linewidth}{lp{1in}}" in out
+
+
+def test_strip_drawings_and_inline_code():
+    out = latex.sanitize_text(
+        r"a \begin{tikzpicture}\draw (0,0);\end{tikzpicture} b $\{\lstinline[mathescape]{+}\}$ \lstinline|x_1|"
+    )
+    assert "tikzpicture" not in out and "[figure drawing omitted]" in out
+    assert r"\texttt{+}" in out and r"\texttt{x_1}" in out and "lstinline" not in out
+
+
+def test_bib_references_keeps_only_cited(tmp_path):
+    (tmp_path / "refs.bib").write_text(
+        "@article{a1, author={Doe, Jane and Roe, R.}, title={{Cited} Paper}, year={2024},"
+        " journal={arXiv preprint arXiv:2401.01234}}\n"
+        "@misc{unused, title={Not cited}}\n"
+    )
+    refs = latex.bib_references(tmp_path, {"a1"})
+    assert len(refs) == 1
+    r = refs[0]
+    assert r.title == "Cited Paper" and r.authors == ["Doe, Jane", "Roe, R."]
+    assert r.year == "2024" and r.arxiv_id == "2401.01234"
+
+
+def test_leaked_font_declarations_match():
+    from research_etl_kit.extract.html import LEAKED_FONT_DECL
+
+    assert LEAKED_FONT_DECL.fullmatch('mathx"30\nmathx"38')
+    assert not LEAKED_FONT_DECL.fullmatch("A normal sentence.")
+
+
+def _have_pandoc():
+    from research_etl_kit.extract import _pandoc
+
+    try:
+        _pandoc.binary()
+        return True
+    except RuntimeError:
+        return False
+
+
+@pytest.mark.skipif(not _have_pandoc(), reason="no working pandoc")
+def test_pandoc_keeps_title_abstract_captions_and_ack(tmp_path):
+    from research_etl_kit.extract import _pandoc
+
+    (tmp_path / "m.tex").write_text(r"""\documentclass{article}
+\title{Two\\Lines}\begin{document}\maketitle
+\begin{abstract}The abstract.\end{abstract}
+\section{S}
+\begin{figure}\begin{subfigure}{.3\textwidth}\includegraphics{a.pdf}\caption{Sub}\end{subfigure}
+\caption{Main caption.}\end{figure}
+\begin{ack}Thanks.\end{ack}
+\end{document}""")
+    md = _pandoc.convert(tmp_path / "m.tex", "latex", cwd=tmp_path, standalone=True, shift_headings=1)
+    assert md.startswith("# Two Lines\n")
+    assert "## Abstract" in md and "The abstract." in md
+    assert "## S" in md
+    assert "**Figure:** Main caption." in md and "**Figure:** Sub" in md
+    assert "Acknowledgments" in md and "Thanks." in md

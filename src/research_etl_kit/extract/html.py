@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -9,6 +10,8 @@ import lxml.html
 
 from ..schema import Reference
 from . import Extraction, _pandoc
+
+LEAKED_FONT_DECL = re.compile(r'(?:[A-Za-z]+"[0-9A-Fa-f]{2}\s*)+')
 
 DROP = (
     "//header", "//footer", "//nav", "//script", "//style",
@@ -30,6 +33,10 @@ def extract(raw: Path, work: Path) -> Extraction | None:
         Reference(raw=" ".join(li.text_content().split()))
         for li in article.xpath(".//*[contains(@class,'ltx_bibliography')]//li")
     ]
+    # LaTeXML leaks font declarations as text paragraphs, e.g. 'mathx"30 mathx"38'.
+    for para in article.xpath(".//*[contains(@class,'ltx_p')]"):
+        if LEAKED_FONT_DECL.fullmatch(para.text_content().strip()):
+            para.drop_tree()
     for xp in DROP:
         for el in article.xpath(xp):
             el.drop_tree()

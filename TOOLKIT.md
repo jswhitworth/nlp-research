@@ -7,10 +7,15 @@ LLM-ready Markdown + JSON. Downstream processing (chunking, embedding, analysis)
 ## Setup
 
 ```bash
-uv sync                      # core: pandoc (bundled), PyMuPDF, trafilatura
+uv sync                      # core: PyMuPDF, trafilatura, pypandoc-binary
 uv sync --extra docling      # optional: Docling PDF extractor (CPU ok, slow first run)
 uv sync --extra marker       # optional: Marker PDF extractor (GPU recommended)
 ```
+
+**pandoc ≥ 3.1 is required.** The toolkit uses `$RESEARCH_ETL_KIT_PANDOC` if set, then the
+binary bundled by `pypandoc-binary` if it runs, then `pandoc` on `PATH`. On Apple Silicon
+without Rosetta the bundled binary does not run (the arm64 wheel ships an x86_64 pandoc),
+so install one with `brew install pandoc`. The version used is recorded in every output.
 
 Optional GROBID (structured references from PDFs):
 
@@ -43,7 +48,7 @@ manifest.csv ─► fetch ─► data/raw/<id>/        eprint.bin, arxiv.html, p
 
 | priority | extractor | input | notes |
 |---|---|---|---|
-| 1 | `latex-pandoc` | arXiv LaTeX source | exact math, citations as `[@key]`, refs from `.bbl` |
+| 1 | `latex-pandoc` | arXiv LaTeX source | exact math, title/abstract, figure captions, citations as `[@key]`, refs from `.bbl` or cited `.bib` entries |
 | 2 | `arxiv-html-pandoc` | arXiv HTML (LaTeXML) | MathML → `$…$`, refs from bibliography |
 | 3–6 | `docling`, `marker`, `grobid`, `pymupdf4llm` | PDF | `pymupdf4llm` is the always-available baseline; it loses math |
 | 7–8 | `web-pandoc`, `trafilatura` | web page | pandoc keeps article headings; trafilatura is the fallback |
@@ -68,10 +73,17 @@ sections, references, quality metrics (`words`, `sections`, `math_spans`, `garbl
 
 ## Known limitations
 
-- LaTeX that pandoc can't parse falls back to arXiv HTML. `latex.SANITIZE` rewrites common
-  offenders such as LyX's `\global\long\def`. Add new patterns there.
-- Figures are not extracted. Diagram-heavy papers (DisCoCirc) keep only captions and any raw
-  TikZ/diagram macros.
+- LaTeX that pandoc can't parse falls back to arXiv HTML. Before conversion, `latex.sanitize_text`
+  rewrites known problems in the unpacked copy:
+  - LyX-style `\global\long\def` becomes `\def`
+  - `\newcolumntype` columns become `p{…}`/`l`
+  - TikZ/pgfplots drawings are replaced by `[figure drawing omitted]`
+  - `\lstinline` becomes `\texttt` (pandoc can hang on it inside math)
+
+  Add new patterns there, with a test.
+- Word counts are not comparable across extractors. arXiv HTML keeps the reference list in the
+  body, and its MathML adds tokens. LaTeX output stores references separately.
+- Figure images are not extracted; captions are kept as `**Figure:** …` paragraphs.
 - `nature.com` redirects automated clients to a sign-in host, so fetch the Nature paper by hand
   or use its PubMed Central copy.
 - Semantic Scholar's unauthenticated API is rate-limited. `resolve` backs off and retries.
