@@ -73,9 +73,9 @@ def _tei_text(el: ET.Element) -> str:
 
 def grobid(raw: Path, work: Path) -> Extraction | None:
     """Needs a running GROBID server: docker run -p 8070:8070 grobid/grobid:0.8.1
-    and NLPKIT_GROBID_URL=http://localhost:8070."""
+    and RESEARCH_ETL_KIT_GROBID_URL=http://localhost:8070."""
     pdf = _pdf(raw)
-    url = os.environ.get("NLPKIT_GROBID_URL")
+    url = os.environ.get("RESEARCH_ETL_KIT_GROBID_URL")
     if not pdf or not url:
         return None
     t0 = time.perf_counter()

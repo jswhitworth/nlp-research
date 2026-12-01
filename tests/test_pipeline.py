@@ -4,9 +4,9 @@ import tarfile
 
 import pytest
 
-from nlpkit.extract import latex
-from nlpkit.manifest import load
-from nlpkit.normalize import garbled_ratio, quality, split_sections
+from research_etl_kit.extract import latex
+from research_etl_kit.manifest import load
+from research_etl_kit.normalize import garbled_ratio, quality, split_sections
 
 
 def test_manifest_loads_with_unique_ids():

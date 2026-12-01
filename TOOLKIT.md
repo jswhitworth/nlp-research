@@ -1,4 +1,4 @@
-# nlpkit — ingestion toolkit
+# research-etl-kit — ingestion toolkit
 
 Turns the resources in [`resources/manifest.csv`](resources/manifest.csv) into normalized,
 LLM-ready Markdown + JSON. Downstream processing (chunking, embedding, analysis) builds on
@@ -16,16 +16,16 @@ Optional GROBID (structured references from PDFs):
 
 ```bash
 docker run --rm -p 8070:8070 grobid/grobid:0.8.1
-export NLPKIT_GROBID_URL=http://localhost:8070
+export RESEARCH_ETL_KIT_GROBID_URL=http://localhost:8070
 ```
 
 ## Usage
 
 ```bash
-uv run nlpkit fetch                    # download everything (or: fetch <id> ..., --thread 03-mech-interp)
-uv run nlpkit extract                  # run every available extractor, pick a primary text
-uv run nlpkit resolve                  # suggest arXiv versions for non-arXiv PDFs
-uv run nlpkit status                   # per-resource progress
+uv run research-etl-kit fetch                    # download everything (or: fetch <id> ..., --thread 03-mech-interp)
+uv run research-etl-kit extract                  # run every available extractor, pick a primary text
+uv run research-etl-kit resolve                  # suggest arXiv versions for non-arXiv PDFs
+uv run research-etl-kit status                   # per-resource progress
 uv run pytest
 ```
 
@@ -49,13 +49,13 @@ manifest.csv ─► fetch ─► data/raw/<id>/        eprint.bin, arxiv.html, p
 | 7–8 | `web-pandoc`, `trafilatura` | web page | pandoc keeps article headings; trafilatura is the fallback |
 | 9 | `markdown` | GitHub README | passthrough |
 
-Each output is a `Document` (see `src/nlpkit/schema.py`) with metadata, full Markdown,
+Each output is a `Document` (see `src/research_etl_kit/schema.py`) with metadata, full Markdown,
 sections, references, quality metrics (`words`, `sections`, `math_spans`, `garbled_ratio`,
 `flags`), extractor name/version and SHA-256 hashes of the raw input and the text.
 
 ## Conventions
 
-- `data/` is git-ignored. Never commit downloaded papers; re-create them with `nlpkit fetch`.
+- `data/` is git-ignored. Never commit downloaded papers; re-create them with `research-etl-kit fetch`.
 - Every stage is idempotent: `fetch` skips files already present (`--force` to refetch);
   `extract` rewrites outputs, and `--only <extractor>` re-runs a single extractor.
 - Requests are throttled (arXiv: 1 per 3 s) and use a generic User-Agent.
@@ -63,7 +63,7 @@ sections, references, quality metrics (`words`, `sections`, `math_spans`, `garbl
   (no absolute paths, `..`, or links outside the target).
 - `resolve` only suggests alternates. Confirm a match, then edit the manifest row
   (`source_type=arxiv`, `source_id=<id>`).
-- Add an extractor: write `(raw_dir, work_dir) -> Extraction | None` in `src/nlpkit/extract/`,
+- Add an extractor: write `(raw_dir, work_dir) -> Extraction | None` in `src/research_etl_kit/extract/`,
   then register it in `registry()` and `PRIORITY`.
 
 ## Known limitations

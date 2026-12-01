@@ -1,4 +1,4 @@
-"""Command line: nlpkit fetch | resolve | extract | compare | status."""
+"""Command line: research-etl-kit fetch | resolve | extract | compare | status."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def extract(ids: Ids = None, thread: Thread = None,
 def status() -> None:
     """Print data/reports/status.csv."""
     p = REPORTS / "status.csv"
-    typer.echo(p.read_text() if p.exists() else "No status yet; run `nlpkit fetch`.")
+    typer.echo(p.read_text() if p.exists() else "No status yet; run `research-etl-kit fetch`.")
     typer.echo(f"Processed docs: {len(list(PROCESSED.glob('*.json')))}")
 
 

@@ -19,7 +19,7 @@ import httpx
 from .manifest import Entry
 from .paths import raw_dir
 
-USER_AGENT = "nlpkit/0.1 (academic research toolkit; polite crawler)"
+USER_AGENT = "research-etl-kit/0.1 (academic research toolkit; polite crawler)"
 # arXiv asks automated clients for <= 1 request every 3 seconds.
 MIN_INTERVAL = {"arxiv.org": 3.0, "export.arxiv.org": 3.0}
 DEFAULT_INTERVAL = 1.0

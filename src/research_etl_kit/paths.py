@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = REPO_ROOT / "resources" / "manifest.csv"
-DATA_DIR = Path(os.environ.get("NLPKIT_DATA", REPO_ROOT / "data"))
+DATA_DIR = Path(os.environ.get("RESEARCH_ETL_KIT_DATA", REPO_ROOT / "data"))
 RAW = DATA_DIR / "raw"
 INTERIM = DATA_DIR / "interim"
 PROCESSED = DATA_DIR / "processed"
