@@ -197,7 +197,8 @@ def wordnet_import(root: Annotated[str, typer.Argument(help="Root synset, e.g. a
 
 @sql_app.command("snapshot")
 def sql_snapshot(engine: Annotated[str, typer.Option(help="postgres, snowflake or duckdb")],
-                 output: Annotated[Path, typer.Option("-o", "--output", help="Snapshot file to write (JSON). It names your tables and columns: keep it under data/, which git ignores")],
+                 output: Annotated[Optional[Path], typer.Option("-o", "--output", help="Snapshot file to write (JSON). It names your tables and columns: keep it under data/, which git ignores")] = None,
+                 dry_run: Annotated[bool, typer.Option("--dry-run", help="Print every statement that would be sent, connect to nothing, and stop")] = False,
                  schema: Annotated[Optional[list[str]], typer.Option(help="Schema to include, exact case; repeatable (default: all)")] = None,
                  database: Annotated[Optional[str], typer.Option(help="Snowflake: database to read (default: the session's)")] = None,
                  dsn_env: Annotated[Optional[str], typer.Option(help="Postgres: environment variable holding the connection string (default: libpq's PG* variables)")] = None,
@@ -207,10 +208,11 @@ def sql_snapshot(engine: Annotated[str, typer.Option(help="postgres, snowflake o
     constraints and comments. Catalog queries only; no table's rows are read.
 
     Credentials are never arguments: Postgres uses libpq's environment or --dsn-env,
-    Snowflake a named connection from its own connections.toml.
+    Snowflake a named connection from its own connections.toml. --dry-run prints the
+    statements without connecting.
     """
     from .ir.io.sql import EXTRACTORS
-    from .ir.io.sql.connect import connect
+    from .ir.io.sql.connect import ConnectError, connect
 
     if engine not in EXTRACTORS:
         _fail(f"unknown engine {engine!r} (choose from {', '.join(sorted(EXTRACTORS))})")
@@ -219,12 +221,26 @@ def sql_snapshot(engine: Annotated[str, typer.Option(help="postgres, snowflake o
         if engine != "snowflake":
             _fail("--database applies to Snowflake; other engines read the database they connect to")
         options["database"] = database
+    if dry_run:
+        from .ir.io.sql import planned_statements
+
+        statements = planned_statements(engine, **options)
+        typer.echo(f"-- {len(statements)} statements for {engine}; nothing was connected to or run.")
+        if engine == "snowflake":
+            typer.echo("-- The REFERENTIAL_CONSTRAINTS statement runs only if SHOW IMPORTED KEYS is unavailable.")
+        for statement in statements:
+            typer.echo(f"{statement};")
+        return
+    if output is None:
+        _fail("give the snapshot file to write with -o (or use --dry-run)")
     try:
         conn = connect(engine, dsn_env=dsn_env, connection=connection, path=path)
         try:
             snap = EXTRACTORS[engine](conn, **options)
         finally:
             conn.close()
+    except ConnectError as exc:
+        _fail(str(exc))
     except Exception as exc:  # noqa: BLE001 - driver errors differ; show them as messages
         _fail(f"{type(exc).__name__}: {exc}")
     output.parent.mkdir(parents=True, exist_ok=True)

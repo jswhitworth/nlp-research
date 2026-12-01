@@ -48,5 +48,17 @@ def connect(engine: str, *, dsn_env: str | None = None, connection: str | None =
             import snowflake.connector
         except ImportError:
             raise ConnectError("Snowflake needs the snowflake extra: uv sync --extra snowflake") from None
-        return snowflake.connector.connect(**({"connection_name": connection} if connection else {}))
+        import warnings
+
+        try:
+            with warnings.catch_warnings():
+                # The connector warns about a future default of its own on every connect.
+                warnings.filterwarnings("ignore", category=FutureWarning, module=r"snowflake\.")
+                return snowflake.connector.connect(**({"connection_name": connection} if connection else {}))
+        except Exception as exc:  # noqa: BLE001 - the connector raises its own types
+            which = f"the connection named {connection!r}" if connection else "a default connection"
+            raise ConnectError(
+                f"could not open {which}: {str(exc).strip()}\n"
+                "Connections are defined in the Snowflake connector's own connections.toml "
+                "(usually ~/.snowflake/connections.toml); see SNOWFLAKE-SNAPSHOT.md.") from None
     raise ConnectError(f"unknown engine {engine!r} (postgres, snowflake or duckdb)")

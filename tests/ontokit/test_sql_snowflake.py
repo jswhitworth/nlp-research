@@ -201,3 +201,63 @@ def test_snowflake_notes_a_truncated_show(monkeypatch):
     snap = extract_snowflake(FakeSnowflake(routes()), captured_at=T0)
     assert any("SHOW PRIMARY KEYS IN DATABASE ANALYTICS returned 5 rows" in n for n in snap.notes)
 
+
+
+# ------------------------------------------------------------ dry run and the guide
+
+
+def test_dry_run_lists_every_statement_and_connects_to_nothing():
+    from typer.testing import CliRunner
+
+    from ontokit.cli import app
+    from ontokit.ir.io.sql import planned_statements
+
+    planned = planned_statements("snowflake", database="ANALYTICS", schemas=["PUBLIC"])
+    assert len(planned) == 7 and planned[-1].startswith("SELECT constraint_schema, constraint_name, unique_")
+    assert all(s.startswith("SHOW ") or ".INFORMATION_SCHEMA." in s for s in planned)
+
+    # The statements a real run sends are among the planned ones, whichever path it takes.
+    for kwargs in ({}, {"imported_keys": RuntimeError("unsupported")}):
+        conn = FakeSnowflake(routes(**kwargs))
+        extract_snowflake(conn, database="ANALYTICS", schemas=["PUBLIC"], captured_at=T0)
+        assert {" ".join(s.split()) for s in conn.statements} <= set(planned)
+
+    out = CliRunner().invoke(app, ["sql", "snapshot", "--engine", "snowflake", "--database", "ANALYTICS",
+                                   "--schema", "PUBLIC", "--dry-run"])  # works without the driver
+    assert out.exit_code == 0 and "nothing was connected to or run" in out.output
+    assert all(f"{s};" in out.output for s in planned)
+    assert len(planned_statements("snowflake")) == 8  # plus SELECT CURRENT_DATABASE()
+    assert len(planned_statements("postgres")) == 6 and len(planned_statements("duckdb")) == 5
+
+
+def test_the_admin_guide_lists_exactly_the_statements_the_tool_sends():
+    from ontokit.ir.io.sql import planned_statements
+    from ontokit.paths import REPO_ROOT
+
+    guide = (REPO_ROOT / "SNOWFLAKE-SNAPSHOT.md").read_text()
+    block = guide.split("```sql\n", 1)[1].split("```", 1)[0]
+    listed = [line.removesuffix(";") for line in block.strip().splitlines()]
+    assert listed == planned_statements("snowflake", database="ANALYTICS", schemas=["PUBLIC"])
+
+
+def test_snowflake_connection_failure_points_at_the_connector_config(monkeypatch):
+    import sys
+    import types
+
+    from ontokit.ir.io.sql.connect import ConnectError, connect
+
+    def refuse(**kwargs):
+        raise RuntimeError(f"Connection {kwargs.get('connection_name', 'default')!r} not found in config files")
+
+    package, connector = types.ModuleType("snowflake"), types.ModuleType("snowflake.connector")
+    connector.connect, package.connector = refuse, connector
+    monkeypatch.setitem(sys.modules, "snowflake", package)
+    monkeypatch.setitem(sys.modules, "snowflake.connector", connector)
+    for name, phrase in (("analytics", "the connection named 'analytics'"), (None, "a default connection")):
+        try:
+            connect("snowflake", connection=name)
+        except ConnectError as exc:
+            assert phrase in str(exc) and "not found in config files" in str(exc)
+            assert "connections.toml" in str(exc) and "SNOWFLAKE-SNAPSHOT.md" in str(exc)
+        else:
+            raise AssertionError("expected ConnectError")

@@ -293,7 +293,9 @@ def _grouped(rows: list[dict], key: Sequence[str], column: str) -> dict[tuple, l
     return {k: [name for _, name in sorted(v)] for k, v in out.items()}
 
 
-#: Snowflake returns at most this many rows from a SHOW command.
+#: Snowflake documents a 10,000-row cap for several SHOW commands. Its page for SHOW
+#: PRIMARY KEYS states none, and the other two commands used here are undocumented, so a
+#: result this long is treated as possibly cut short.
 _SF_SHOW_LIMIT = 10_000
 
 
@@ -317,8 +319,8 @@ def _show(conn: Any, what: str, scopes: Sequence[str], required: Sequence[str],
             notes.append(f"SHOW {what} output has no column(s) {missing}")
             return None
         if len(part) >= _SF_SHOW_LIMIT:
-            notes.append(f"SHOW {what} IN {scope} returned {len(part)} rows, Snowflake's limit for a "
-                         "SHOW command: some keys may be missing. Read fewer schemas at a time.")
+            notes.append(f"SHOW {what} IN {scope} returned {len(part)} rows, which may be Snowflake's "
+                         "limit for a SHOW command: some keys may be missing. Read one schema at a time.")
         rows += part
     return rows
 
@@ -418,3 +420,49 @@ def extract_snowflake(conn: Any, *, database: str | None = None, schemas: Sequen
 
 
 EXTRACTORS = {"duckdb": extract_duckdb, "postgres": extract_postgres, "snowflake": extract_snowflake}
+
+
+# ------------------------------------------------------------------------ dry run
+
+CURRENT_DATABASE_PLACEHOLDER = "<current database>"
+
+
+class _Recorder:
+    """A stand-in connection that records statements and returns no rows."""
+
+    def __init__(self, fail: Sequence[str] = ()):
+        self.statements: list[str] = []
+        self.fail = fail
+
+    def cursor(self) -> "_Recorder":
+        return self
+
+    def execute(self, sql: str) -> None:
+        self.statements.append(sql)
+        if any(text in sql for text in self.fail):
+            raise RuntimeError("dry run")
+        asks_database = sql.lower().startswith("select current_database()")
+        self.description = [("database_name",)] if asks_database else []
+        self._rows = [(CURRENT_DATABASE_PLACEHOLDER,)] if asks_database else []
+
+    def fetchall(self) -> list[tuple]:
+        return self._rows
+
+    def close(self) -> None:
+        pass
+
+
+def planned_statements(engine: str, **options: Any) -> list[str]:
+    """Every statement an extractor can send, in order, without connecting to anything.
+    For Snowflake this includes the one statement used only when `SHOW IMPORTED KEYS` is
+    unavailable. Where the database is read from the session, its name appears as
+    `<current database>`."""
+    runs = [_Recorder()] + ([_Recorder(fail=["SHOW IMPORTED KEYS"])] if engine == "snowflake" else [])
+    seen: list[str] = []
+    for recorder in runs:
+        try:
+            EXTRACTORS[engine](recorder, **options)
+        except ExtractError:
+            pass  # a schema filter finds no tables in a run that returns no rows
+        seen += [s for s in recorder.statements if s not in seen]
+    return [" ".join(s.split()) for s in seen]

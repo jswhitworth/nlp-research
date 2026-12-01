@@ -95,8 +95,13 @@ example, and one can be written by hand for an engine with no extractor.
 
 A snapshot names your tables and columns and carries their comments, so keep it under
 `data/` (git-ignored), as above, and not in the repository. On a large Snowflake
-database pass `--schema` (exact case, repeatable): Snowflake caps `SHOW` output at
-10,000 rows and refuses `INFORMATION_SCHEMA` queries that return too much.
+database pass `--schema` (exact case, repeatable): Snowflake refuses `INFORMATION_SCHEMA`
+queries that are not selective enough, and long `SHOW` output may be cut short.
+`--dry-run` prints every statement the snapshot would send, without connecting.
+
+To ask someone else to take a Snowflake snapshot for you, send them
+[`SNOWFLAKE-SNAPSHOT.md`](SNOWFLAKE-SNAPSHOT.md): it is written for an administrator who
+has not seen this project.
 
 | In the catalog | In the graph |
 |---|---|
