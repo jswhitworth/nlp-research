@@ -2,6 +2,18 @@
 
 A survey of current (late 2026) NLP research on how ideas, intent and reasoning are represented and quantified, both inside language models and in formal systems built around them.
 
+## Quick start
+
+The reading list below is also in [`resources/manifest.csv`](resources/manifest.csv). To download every resource and turn it into LLM-ready Markdown and JSON in `data/processed/`:
+
+```bash
+brew install uv pandoc   # once
+make setup               # install the Python environment and check prerequisites
+make all                 # fetch, then extract
+```
+
+Run `make` to list the other tasks. See [TOOLKIT.md](TOOLKIT.md) for details.
+
 ## 1. Concepts as geometry (the Linear Representation Hypothesis)
 
 - **The Linear Representation Hypothesis and the Geometry of Large Language Models** — Park, Choe, Veitch (ICML 2024). Formalizes "concepts are directions"; introduces the causal inner product.
