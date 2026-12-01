@@ -9,7 +9,8 @@ CORE_ENV := .venv-core
 ARGS ?=
 
 .PHONY: help setup doctor fetch extract index search all resolve status test clean-data \
-	onto-setup onto-doctor wordnet onto-import concepts bench bench-run test-core
+	onto-setup onto-doctor wordnet onto-import concepts bench bench-run test-core \
+	sql-snapshot sql-import
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
@@ -44,8 +45,8 @@ resolve: ## Suggest arXiv versions of non-arXiv resources
 status: ## Show per-resource progress
 	@$(KIT) status
 
-test: ## Run all tests for both packages (installs the [models] extra)
-	uv sync --extra models
+test: ## Run all tests for both packages (installs the [models] and [postgres] extras)
+	uv sync --extra models --extra postgres
 	ONTOKIT_REQUIRE_MODELS=1 uv run pytest $(ARGS)
 
 test-core: ## Run the ontokit tests in a separate environment without torch
@@ -65,6 +66,12 @@ wordnet: ## Download the pinned WordNet 3.0 into data/ontokit/wordnet/ (10 MB)
 
 onto-import: ## Import a WordNet subtree, e.g. make onto-import ARGS="animal.n.01 --max-depth 3"
 	$(ONTO) wordnet import $(ARGS)
+
+sql-snapshot: ## Read a database catalog, e.g. make sql-snapshot ARGS="--engine postgres -o data/ontokit/snapshots/shop.json"
+	$(ONTO) sql snapshot $(ARGS)
+
+sql-import: ## Build a graph from a catalog snapshot, e.g. make sql-import ARGS="data/ontokit/snapshots/shop.json"
+	$(ONTO) sql import $(ARGS)
 
 concepts: ## List concepts, e.g. make concepts ARGS="-g wn-animal-n-01 -q dog"
 	@$(ONTO) concepts list $(ARGS)

@@ -84,6 +84,8 @@ COLUMNS: dict[str, list[tuple[str, str, object]]] = {
         ("kind", "VARCHAR", lambda r: r.kind),
         ("sources", "VARCHAR[]", lambda r: list(r.sources)),
         ("target", "VARCHAR", lambda r: r.target),
+        ("predicate", "VARCHAR", lambda r: r.predicate),
+        ("cardinality", "VARCHAR", lambda r: r.cardinality),
         ("source", "VARCHAR", lambda r: r.source),
     ],
     "evidence": [

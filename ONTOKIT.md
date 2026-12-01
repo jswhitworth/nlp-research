@@ -15,8 +15,10 @@ make test           # both packages, all tests
 make test-core      # ontokit tests in a separate environment without torch
 ```
 
-The core (IR, store, WordNet import, bench registry, CLI, MCP server) needs no torch;
-`uv sync` without extras is enough for it. Every new dependency is pinned exactly in
+The core (IR, store, WordNet import, database import, bench registry, CLI, MCP server)
+needs no torch; `uv sync` without extras is enough for it. Reading a live Postgres or
+Snowflake catalog needs that engine's driver: `uv sync --extra postgres` or
+`uv sync --extra snowflake`. Every new dependency is pinned exactly in
 `pyproject.toml`. Nothing downloads model weights unless you run `ontokit cache` on a hub
 model; the two default models (`gemma-2-2b`, `llama-3.1-8b`) are gated on Hugging Face and
 pinned by commit in `src/ontokit/models/registry.yaml`.
@@ -29,6 +31,8 @@ uv run ontokit graphs
 uv run ontokit concepts list -g wn-animal-n-01 -q dog
 uv run ontokit concepts show wn30:dog.n.01 -g wn-animal-n-01    # neighbours, groundings, evidence
 uv run ontokit export jsonld -g wn-animal-n-01 -o animals.jsonld
+uv run ontokit sql snapshot --engine postgres -o data/ontokit/snapshots/shop.json   # catalog only; see below
+uv run ontokit sql import data/ontokit/snapshots/shop.json      # -> graph sql-postgres-<database>
 uv run ontokit cache --model tiny:llama --prompts-file prompts.txt --locus resid_post:0-2 --locus attn_z:1:3
 uv run ontokit bench list --phase P1      # published numbers to reproduce
 uv run ontokit bench run                  # P0: every target reports "not implemented"
@@ -47,9 +51,9 @@ CLI or Python.
 
 | Record | What it is |
 |---|---|
-| `Concept` | An opaque id (`c_…`), a typed geometry (direction, polytope, hierarchy node, half-space attribute, manifold with a metric, agent state), labels, and external aliases such as `wn30:dog.n.01`. Names are annotations, not identity. |
+| `Concept` | An opaque id (`c_…`), a typed geometry (direction, polytope, hierarchy node, half-space attribute, manifold with a metric, agent state, or `untyped` when the source suggests none), labels, and external aliases such as `wn30:dog.n.01`. Names are annotations, not identity. |
 | `Grounding` | One concept at one **locus** (model revision, layer, head, site, token position, basis). Holds a measurement vector and an intervention vector separately. A top-level record, so a sweep of hundreds is queryable. |
-| `Relation` | `is_a`, `part_of`, lattice meet/join, linear map, attribution edge, co-activation, causal edge; optionally realized by groundings. |
+| `Relation` | `is_a`, `part_of`, `has_attribute`, `references` (a named association with a cardinality), lattice meet/join, linear map, attribution edge, co-activation, causal edge; optionally realized by groundings. |
 | `Evidence` | A test result about records: metric, value, n, confidence interval, null/ceiling baselines (points or sampled distributions), intervention spec, seed, dataset, scope and corpus refs. |
 | `Dataset` | Name, content hash, source, licence, and whether it is synthetic or LLM-generated. |
 | `TransferMap`, `Assertion` | *Provisional*: cross-model maps and bitemporal, agent-indexed beliefs. Nothing produces or consumes them yet, so expect changes. |
@@ -66,6 +70,71 @@ L1 decodable, L2 structured, L3 causal (suppression), L4 causal (targeting), L5 
 L6 transferable. Each is `supported`, `refuted`, `inconclusive`, `mixed` or `untested`. A
 concept can be decodable and not causal, which the corpus reports repeatedly
 (hierarchical-concepts#21), so a single "highest level" would mislead.
+
+## Seeding a graph from a database (`ontokit.ir.io.sql`)
+
+This reads what a database **declares** about its own structure and turns it into a
+concept graph. It is the first slice of a planned pipeline (plan §12); it reads the
+catalog only and never a table's rows.
+
+```bash
+# Postgres: libpq's own settings (PGHOST, PGDATABASE, PGSERVICE, ~/.pgpass), or a variable
+uv run ontokit sql snapshot --engine postgres --dsn-env SHOP_DSN --schema public -o data/ontokit/snapshots/shop.json
+# Snowflake: a named connection from the connector's own connections.toml
+uv run ontokit sql snapshot --engine snowflake --connection analytics --database ANALYTICS --schema PUBLIC -o data/ontokit/snapshots/dw.json
+uv run ontokit sql import data/ontokit/snapshots/shop.json
+uv run ontokit concepts show postgres:shop.public.orders -g sql-postgres-shop
+```
+
+Two steps, on purpose. `snapshot` writes the catalog to a JSON file; `import` reads only
+that file. So credentials never reach ontokit's arguments or files, the snapshot can be
+reviewed before anything is built from it, and a graph can be rebuilt without database
+access. The snapshot is hashed and recorded as a `Dataset`. Its format is
+`ontokit.ir.io.sql.snapshot`; `tests/ontokit/fixtures/sql_snapshot_shop.json` is an
+example, and one can be written by hand for an engine with no extractor.
+
+A snapshot names your tables and columns and carries their comments, so keep it under
+`data/` (git-ignored), as above, and not in the repository. On a large Snowflake
+database pass `--schema` (exact case, repeatable): Snowflake caps `SHOW` output at
+10,000 rows and refuses `INFORMATION_SCHEMA` queries that return too much.
+
+| In the catalog | In the graph |
+|---|---|
+| Table | Entity concept, alias `<engine>:<database>.<schema>.<table>` |
+| Column that is not part of an imported foreign key | Attribute concept and a `has_attribute` relation (one-to-one if the column is a key by itself; optional if nullable) |
+| Foreign key | `references` relation; `predicate` is its columns |
+| Pure join table (two foreign keys covering all its columns, referenced by nothing) | One many-to-many `references` relation named after the table |
+| Postgres `INHERITS` | `is_a` |
+| Column type | A geometry hypothesis: boolean → direction, declared enum → polytope, number/date/timestamp → linear manifold, time of day → circular manifold, anything else → `untyped` |
+
+Things to know before trusting a seeded graph:
+
+- **Declared is not checked.** Each `references` and `is_a` relation has an L0 evidence
+  record with metric `enforced`: 1 if the engine guarantees it for every row, 0 if it is
+  only declared. Snowflake does not enforce primary, unique or foreign keys on standard
+  tables, so there every relation is 0 (its `RELY` flag is kept as `secondary["rely"]`).
+  Postgres enforces its keys, except ones marked `NOT VALID` or `NOT ENFORCED`. Nothing
+  in this slice tests a relation against the data.
+- **A shared primary key is not read as subtyping.** A table whose primary key is also a
+  foreign key may be a subtype (`trucks` of `vehicles`) or an extension (`user_settings`
+  of `users`); the catalog cannot say which. The import lists these as
+  `subtype_candidates`; `--shared-pk-is-a` adds an `is_a` for each, marked as a guess.
+- **The geometry types are hypotheses** for later phases to test in models, not
+  findings. Each column is its own concept: `customers.created_at` and
+  `orders.created_at` are not merged.
+- **The import report says what could not be used**: foreign keys to tables outside the
+  snapshot, tables with no keys at all, skipped views. A schema with few declared keys
+  gives a thin graph, and the report is how to tell.
+- **Importing replaces the graph.** A catalog changes, so the graph is rebuilt from each
+  snapshot. Concept and relation ids derive from names and survive a new snapshot.
+- **What was run where.** DuckDB: in the tests. Postgres: against a local PostgreSQL 14
+  (`tests/ontokit/test_sql_postgres.py`, which starts a throwaway server and is skipped
+  where it cannot); the `NOT ENFORCED` path of newer servers has not been run. Snowflake:
+  **never run against a live account**, only against canned rows. Snowflake documents no
+  tabular source for the columns of foreign and unique keys; the extractor uses the
+  undocumented `SHOW IMPORTED KEYS` and `SHOW UNIQUE KEYS`, and if either is unavailable
+  it records foreign keys between tables without their columns and says so in the
+  snapshot's `notes`.
 
 ## Storage and caching
 
@@ -121,4 +190,7 @@ It is not a finding: P0 has only run it on random tiny models and on synthetic d
   tests. On a GPU, and once batching exists, expect agreement within a tolerance instead; the
   digest still identifies the stored bytes exactly (plan §8.1).
 - There is no schema migration: a stored graph with another `schema_version` is refused.
+  The version is `0.2.0` since the database import; re-import older WordNet graphs.
+- The database import reads declarations only: no row statistics, no inferred keys, no
+  merging of same-named columns, no enum values or check constraints as concepts.
 - Tolerances, phases and hardware tiers in `targets.yaml` are our estimates.

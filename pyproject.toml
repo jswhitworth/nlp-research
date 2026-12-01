@@ -31,6 +31,10 @@ graphs = []
 ppl = []
 compositional = []
 topology = []
+# Database drivers for `ontokit sql snapshot` (catalog reads only). Separate extras:
+# the Snowflake connector is large and a Postgres-only user should not need it.
+postgres = ["psycopg[binary]==3.3.9"]
+snowflake = ["snowflake-connector-python==5.2.0"]
 
 [project.scripts]
 research-etl-kit = "research_etl_kit.cli:app"
@@ -51,4 +55,5 @@ testpaths = ["tests"]
 markers = [
     "models: needs the [models] extra (torch, transformers); builds tiny random models, no downloads",
     "wordnet: needs the pinned WordNet download in data/ (make wordnet)",
+    "postgres: starts a throwaway local Postgres (needs initdb on PATH and the [postgres] extra)",
 ]

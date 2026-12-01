@@ -35,6 +35,8 @@ CONTEXT = {
     "relationKind": "ontokit:relationKind",
     "relationSource": {"@id": "ontokit:relationSource", "@type": "@id"},
     "relationTarget": {"@id": "ontokit:relationTarget", "@type": "@id"},
+    "predicate": "ontokit:predicate",
+    "cardinality": "ontokit:cardinality",
 }
 
 
@@ -69,7 +71,12 @@ def to_jsonld(graph: ConceptGraph) -> dict:
     for rid, r in sorted(graph.relations.items()):
         if r.kind == "is_a":
             continue  # already expressed as skos:broader
-        nodes.append({"@id": _iri(rid), "@type": "ontokit:Relation", "relationKind": r.kind,
-                      "relationSource": [_iri(s) for s in r.sources], "relationTarget": _iri(r.target),
-                      "source": r.source})
+        node = {"@id": _iri(rid), "@type": "ontokit:Relation", "relationKind": r.kind,
+                "relationSource": [_iri(s) for s in r.sources], "relationTarget": _iri(r.target),
+                "source": r.source}
+        if r.predicate:
+            node["predicate"] = r.predicate
+        if r.cardinality:
+            node["cardinality"] = r.cardinality
+        nodes.append(node)
     return {"@context": CONTEXT, "@graph": nodes}

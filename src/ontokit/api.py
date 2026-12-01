@@ -20,9 +20,33 @@ def _aliases(c: Concept) -> list[str]:
     return [f"{a.scheme}:{a.value}" for a in c.aliases]
 
 
+def _type_name(c: Concept) -> str:
+    """`manifold(linear)` for a manifold, else the type's kind."""
+    metric = getattr(c.type, "metric", None)
+    return f"{c.type.kind}({metric})" if metric else c.type.kind
+
+
 def _brief(g: ConceptGraph, cid: str) -> dict:
     c = g.concepts[cid]
     return {"id": cid, "label": _label(c), "aliases": _aliases(c)}
+
+
+def _domain_relations(g: ConceptGraph, cid: str) -> list[dict]:
+    """A concept's `has_attribute` and `references` relations, in both directions. For a
+    relation taken from a database catalog, `enforced` says whether the engine guarantees
+    it (False: only declared; None: no such record)."""
+    rows = []
+    for r in g.relations.values():
+        if r.kind not in ("has_attribute", "references"):
+            continue
+        ends = [("out", r.target)] if r.sources[0] == cid else []
+        ends += [("in", r.sources[0])] if r.target == cid else []
+        enforced = next((bool(e.value) for e in g.evidence_for(r.id) if e.metric == "enforced"), None)
+        for direction, other in ends:
+            rows.append({"id": r.id, "kind": r.kind, "direction": direction, "predicate": r.predicate,
+                         "cardinality": r.cardinality, "optional": r.optional, "enforced": enforced,
+                         "source": r.source, "other": {**_brief(g, other), "type": _type_name(g.concepts[other])}})
+    return sorted(rows, key=lambda x: (x["kind"], x["direction"], x["other"]["aliases"], x["predicate"] or ""))
 
 
 def list_graphs() -> list[dict]:
@@ -67,6 +91,7 @@ def show_concept(graph: str, key: str) -> dict:
         "source": c.source,
         "parents": sorted((_brief(g, p) for p in g.parents(c.id)), key=lambda x: x["aliases"]),
         "children": sorted((_brief(g, ch) for ch in g.children(c.id)), key=lambda x: x["aliases"]),
+        "relations": _domain_relations(g, c.id),
         "groundings": [{
             "id": gr.id, "model": gr.model.id, "revision": gr.model.revision,
             "locus": gr.locus.key(), "inner_product": gr.inner_product, "estimator": gr.estimator,
@@ -95,6 +120,21 @@ def import_wordnet(root: str, *, graph: str | None = None, max_depth: int | None
             "added_concepts": after["concepts"] - before["concepts"],
             "added_relations": after["relations"] - before["relations"],
             "graph_sha256": manifest["graph_sha256"], "path": str(store.graph_dir(name))}
+
+
+def import_sql(snapshot_path: Path, *, graph: str | None = None, include_views: bool = False,
+               shared_pk_is_a: bool = False) -> dict:
+    """Build a stored graph from a database catalog snapshot (`ontokit sql snapshot`).
+    The graph is rebuilt from the snapshot each time, replacing any graph of that name:
+    a catalog changes, and a concept's records must match the snapshot they came from."""
+    from .ir.io.sql import SchemaSnapshot, import_snapshot
+
+    snapshot = SchemaSnapshot.load(snapshot_path)
+    g, report = import_snapshot(snapshot, graph_name=graph, include_views=include_views,
+                                shared_pk_is_a=shared_pk_is_a)
+    manifest = store.save(g)
+    return {"graph": g.name, **report, "graph_sha256": manifest["graph_sha256"],
+            "path": str(store.graph_dir(g.name))}
 
 
 def list_bench_targets(*, phase: str | None = None, module: str | None = None) -> list[dict]:

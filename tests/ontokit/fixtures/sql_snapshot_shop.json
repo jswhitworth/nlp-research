@@ -1,0 +1,720 @@
+{
+ "format_version": 1,
+ "engine": "duckdb",
+ "database": "memory",
+ "captured_at": "2026-12-01T12:00:00Z",
+ "extractor": "ontokit 0.1.0",
+ "notes": [],
+ "tables": [
+  {
+   "schema_name": "main",
+   "name": "active_customers",
+   "kind": "view",
+   "comment": null,
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "email",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": null,
+   "unique_keys": [],
+   "foreign_keys": [],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "addresses",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "city",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "postcode",
+     "position": 3,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "addresses_id_pkey",
+    "columns": [
+     "id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "audit_log",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "happened_at",
+     "position": 1,
+     "data_type": "TIMESTAMP",
+     "type_class": "timestamp",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "tenant_id",
+     "position": 2,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "payload",
+     "position": 3,
+     "data_type": "JSON",
+     "type_class": "json",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": null,
+   "unique_keys": [],
+   "foreign_keys": [],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "customer_profiles",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "customer_id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "bio",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "customer_profiles_customer_id_pkey",
+    "columns": [
+     "customer_id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [
+    {
+     "name": "customer_profiles_customer_id_id_fkey",
+     "columns": [
+      "customer_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "customers",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "customers",
+   "kind": "table",
+   "comment": "People who have placed at least one order",
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "email",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "name",
+     "position": 3,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "is_active",
+     "position": 4,
+     "data_type": "BOOLEAN",
+     "type_class": "boolean",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "signup_date",
+     "position": 5,
+     "data_type": "DATE",
+     "type_class": "date",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "lifetime_value",
+     "position": 6,
+     "data_type": "DECIMAL(10,2)",
+     "type_class": "number",
+     "nullable": true,
+     "comment": "Total paid, in USD",
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "customers_id_pkey",
+    "columns": [
+     "id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [
+    {
+     "name": "customers_email_key",
+     "columns": [
+      "email"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "foreign_keys": [],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "employees",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "name",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "manager_id",
+     "position": 3,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "employees_id_pkey",
+    "columns": [
+     "id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [
+    {
+     "name": "employees_manager_id_id_fkey",
+     "columns": [
+      "manager_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "employees",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "order_items",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "order_id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "product_id",
+     "position": 2,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "quantity",
+     "position": 3,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "order_items_order_id_product_id_pkey",
+    "columns": [
+     "order_id",
+     "product_id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [
+    {
+     "name": "order_items_order_id_id_fkey",
+     "columns": [
+      "order_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "orders",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    },
+    {
+     "name": "order_items_product_id_id_fkey",
+     "columns": [
+      "product_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "products",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "orders",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "customer_id",
+     "position": 2,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "billing_address_id",
+     "position": 3,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "shipping_address_id",
+     "position": 4,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "status",
+     "position": 5,
+     "data_type": "ENUM('pending', 'shipped', 'cancelled')",
+     "type_class": "enum",
+     "nullable": false,
+     "comment": null,
+     "enum_values": [
+      "pending",
+      "shipped",
+      "cancelled"
+     ],
+     "inherited": false
+    },
+    {
+     "name": "placed_at",
+     "position": 6,
+     "data_type": "TIMESTAMP",
+     "type_class": "timestamp",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "delivery_window",
+     "position": 7,
+     "data_type": "TIME",
+     "type_class": "time",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "orders_id_pkey",
+    "columns": [
+     "id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [
+    {
+     "name": "orders_billing_address_id_id_fkey",
+     "columns": [
+      "billing_address_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "addresses",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    },
+    {
+     "name": "orders_customer_id_id_fkey",
+     "columns": [
+      "customer_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "customers",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    },
+    {
+     "name": "orders_shipping_address_id_id_fkey",
+     "columns": [
+      "shipping_address_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "addresses",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "product_tags",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "product_id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "tag_id",
+     "position": 2,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "product_tags_product_id_tag_id_pkey",
+    "columns": [
+     "product_id",
+     "tag_id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [
+    {
+     "name": "product_tags_product_id_id_fkey",
+     "columns": [
+      "product_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "products",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    },
+    {
+     "name": "product_tags_tag_id_id_fkey",
+     "columns": [
+      "tag_id"
+     ],
+     "ref_database": null,
+     "ref_schema": "main",
+     "ref_table": "tags",
+     "ref_columns": [
+      "id"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "products",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "sku",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "price",
+     "position": 3,
+     "data_type": "DECIMAL(10,2)",
+     "type_class": "number",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "products_id_pkey",
+    "columns": [
+     "id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [
+    {
+     "name": "products_sku_key",
+     "columns": [
+      "sku"
+     ],
+     "enforced": true,
+     "rely": null
+    }
+   ],
+   "foreign_keys": [],
+   "inherits": []
+  },
+  {
+   "schema_name": "main",
+   "name": "tags",
+   "kind": "table",
+   "comment": null,
+   "columns": [
+    {
+     "name": "id",
+     "position": 1,
+     "data_type": "INTEGER",
+     "type_class": "number",
+     "nullable": false,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    },
+    {
+     "name": "label",
+     "position": 2,
+     "data_type": "VARCHAR",
+     "type_class": "text",
+     "nullable": true,
+     "comment": null,
+     "enum_values": null,
+     "inherited": false
+    }
+   ],
+   "primary_key": {
+    "name": "tags_id_pkey",
+    "columns": [
+     "id"
+    ],
+    "enforced": true,
+    "rely": null
+   },
+   "unique_keys": [],
+   "foreign_keys": [],
+   "inherits": []
+  }
+ ]
+}
