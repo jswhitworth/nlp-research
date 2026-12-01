@@ -218,7 +218,7 @@ def test_every_declared_relation_carries_l0_evidence(snapshot, shop):
         assert ev.level == 0 and ev.metric == "enforced" and ev.value == 1.0
         assert ev.recorded_at == snapshot.captured_at
     (ds,) = g.datasets.values()
-    assert ds.sha256 == snapshot.sha256() == report["snapshot_sha256"] and ds.n_items == 11
+    assert ds.sha256 == snapshot.sha256() == report["sources"][0]["snapshot_sha256"] and ds.n_items == 11
     assert {e.dataset_id for e in g.evidence.values()} == {ds.id}
     assert report["unenforced_references"] == 0
     tests = {e.test for e in g.evidence.values()}
@@ -287,9 +287,10 @@ def test_cli_snapshot_import_show(tmp_path):
     shown = run(app, ["concepts", "show", "duckdb:shop.main.orders", "-g", "sql-duckdb-shop"])
     assert shown.exit_code == 0, shown.output
     assert "status  [polytope; many_to_one]" in shown.output
-    assert "customers  [customer_id; many_to_one; enforced]" in shown.output
-    assert "addresses  [billing_address_id; many_to_one; optional; enforced]" in shown.output
-    assert "referenced by:" in shown.output and "order items  [order_id; many_to_one; enforced]" in shown.output
+    assert "customers  [customer_id; many_to_one; enforced in duckdb:shop]" in shown.output
+    assert "addresses  [billing_address_id; many_to_one; optional; enforced in duckdb:shop]" in shown.output
+    assert "referenced by:" in shown.output
+    assert "order items  [order_id; many_to_one; enforced in duckdb:shop]" in shown.output
 
     doc = json.loads(run(app, ["export", "jsonld", "-g", "sql-duckdb-shop"]).output)
     link = next(n for n in doc["@graph"] if n.get("predicate") == "product_tags")

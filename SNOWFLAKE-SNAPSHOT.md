@@ -217,3 +217,15 @@ uv run ontokit export jsonld -g sql-snowflake-analytics -o analytics.jsonld   # 
 The import report lists join tables read as relations, possible subtypes, foreign keys
 that point outside the snapshot, and tables with no keys at all. `ONTOKIT.md` explains
 each rule and its limits.
+
+If the Snowflake data is loaded from a database that enforces its keys, take a snapshot
+of that database too and import both. The Snowflake tables then get the source's
+relations:
+
+```bash
+uv run ontokit sql snapshot --engine postgres --dsn-env SOURCE_DSN --schema public -o data/ontokit/snapshots/source.json
+uv run ontokit sql import data/ontokit/snapshots/source.json data/ontokit/snapshots/analytics.json
+```
+
+The report says how many tables matched and suggests `--strip-prefix` or `--schema-map`
+settings for those that did not.

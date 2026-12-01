@@ -739,6 +739,13 @@ Everything in this section is our design (*speculative*). No paper in the corpus
 - Postgres: against a local PostgreSQL 14, including a role that owns nothing. `pg_catalog` is read instead of `information_schema`, which hides other owners' constraints. The `NOT ENFORCED` path of newer servers has not been run.
 - Snowflake: against canned rows only, never a live account. Snowflake documents no tabular source for the columns of foreign and unique keys. The extractor uses the undocumented `SHOW IMPORTED KEYS` and `SHOW UNIQUE KEYS`, and falls back to table-level foreign keys from the documented views if they are unavailable. The first live run should be checked by hand.
 
+**Combining catalogs (added the same day)**
+- Several snapshots of the same data import as one graph. The motivating case is an operational Postgres database, which enforces its keys, and a Snowflake copy, which does not.
+- A matched table is one concept with an alias per catalog. This needed no IR change: names were already aliases, not identity (§2 principle 1).
+- Matching is by schema and table name ignoring case, after prefixes and schema equivalences the user states. The report suggests settings for unmatched tables and applies none.
+- A relation gets one evidence record per catalog that declares it. This is the first place two sources speak about one claim, and so the first data for the domain evidence ladder below: "declared", "enforced at the source" and "declared by more than one catalog" are now distinguishable, though still all recorded at L0.
+- A key enforced at the source is not a tested fact about the copy, which can lag or be filtered. Slice 2 is where that gets tested.
+
 **Next slices**
 - **Slice 2, profiling (opt-in, aggregates only).** Infer undeclared foreign keys from inclusion of values; find subtypes from discriminator columns and from null patterns in wide tables; find shared-column parents with formal concept analysis (lattice-representation#5). Evaluation needs no hand labels: hide the declared foreign keys, infer them back, and score against random column pairs of the same type. This is where Snowflake's unenforced keys can be tested against the data.
 - **Slice 3, labels (opt-in).** An LLM expands cryptic names into labels, flagged `llm_generated`. It sends schema names to an API, so it must stay opt-in.

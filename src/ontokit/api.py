@@ -33,18 +33,25 @@ def _brief(g: ConceptGraph, cid: str) -> dict:
 
 def _domain_relations(g: ConceptGraph, cid: str) -> list[dict]:
     """A concept's `has_attribute` and `references` relations, in both directions. For a
-    relation taken from a database catalog, `enforced` says whether the engine guarantees
-    it (False: only declared; None: no such record)."""
+    relation taken from database catalogs, `declared` lists each catalog that declares it
+    and whether that engine guarantees it; `enforced` is True if any does (False: only
+    declared; None: no such record)."""
+    prefix = "sql-catalog:"
     rows = []
     for r in g.relations.values():
         if r.kind not in ("has_attribute", "references"):
             continue
         ends = [("out", r.target)] if r.sources[0] == cid else []
         ends += [("in", r.sources[0])] if r.target == cid else []
-        enforced = next((bool(e.value) for e in g.evidence_for(r.id) if e.metric == "enforced"), None)
+        declared = sorted(
+            ({"catalog": g.datasets[e.dataset_id].name.removeprefix(prefix), "enforced": bool(e.value)}
+             for e in g.evidence_for(r.id) if e.metric == "enforced" and e.dataset_id in g.datasets),
+            key=lambda d: (not d["enforced"], d["catalog"]))
+        enforced = any(d["enforced"] for d in declared) if declared else None
         for direction, other in ends:
             rows.append({"id": r.id, "kind": r.kind, "direction": direction, "predicate": r.predicate,
                          "cardinality": r.cardinality, "optional": r.optional, "enforced": enforced,
+                         "declared": declared,
                          "source": r.source, "other": {**_brief(g, other), "type": _type_name(g.concepts[other])}})
     return sorted(rows, key=lambda x: (x["kind"], x["direction"], x["other"]["aliases"], x["predicate"] or ""))
 
@@ -122,16 +129,20 @@ def import_wordnet(root: str, *, graph: str | None = None, max_depth: int | None
             "graph_sha256": manifest["graph_sha256"], "path": str(store.graph_dir(name))}
 
 
-def import_sql(snapshot_path: Path, *, graph: str | None = None, include_views: bool = False,
-               shared_pk_is_a: bool = False) -> dict:
-    """Build a stored graph from a database catalog snapshot (`ontokit sql snapshot`).
-    The graph is rebuilt from the snapshot each time, replacing any graph of that name:
-    a catalog changes, and a concept's records must match the snapshot they came from."""
-    from .ir.io.sql import SchemaSnapshot, import_snapshot
+def import_sql(snapshot_paths: Path | list[Path], *, graph: str | None = None, include_views: bool = False,
+               shared_pk_is_a: bool = False, strip_prefixes: list[str] | None = None,
+               schema_map: dict[str, str] | None = None) -> dict:
+    """Build a stored graph from one or more database catalog snapshots
+    (`ontokit sql snapshot`). Several snapshots of the same data are merged: tables that
+    match by name become one concept. The graph is rebuilt each time, replacing any graph
+    of that name: a catalog changes, and a concept's records must match the snapshots
+    they came from."""
+    from .ir.io.sql import SchemaSnapshot, import_snapshots
 
-    snapshot = SchemaSnapshot.load(snapshot_path)
-    g, report = import_snapshot(snapshot, graph_name=graph, include_views=include_views,
-                                shared_pk_is_a=shared_pk_is_a)
+    paths = [snapshot_paths] if isinstance(snapshot_paths, (str, Path)) else list(snapshot_paths)
+    g, report = import_snapshots([SchemaSnapshot.load(p) for p in paths], graph_name=graph,
+                                 include_views=include_views, shared_pk_is_a=shared_pk_is_a,
+                                 strip_prefixes=strip_prefixes or (), schema_map=schema_map)
     manifest = store.save(g)
     return {"graph": g.name, **report, "graph_sha256": manifest["graph_sha256"],
             "path": str(store.graph_dir(g.name))}

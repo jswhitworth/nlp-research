@@ -7,10 +7,10 @@ turns a snapshot into concepts and relations. Nothing here reads table rows.
 
 from .extract import (EXTRACTORS, ExtractError, extract_duckdb, extract_postgres, extract_snowflake,
                       planned_statements)
-from .importer import SOURCE, import_snapshot
+from .importer import SOURCE, import_snapshot, import_snapshots
 from .catalog_reader import classify_type
 from .snapshot import Column, ForeignKey, Key, SchemaSnapshot, Table, TableRef
 
 __all__ = ["EXTRACTORS", "SOURCE", "Column", "ExtractError", "ForeignKey", "Key", "SchemaSnapshot",
            "Table", "TableRef", "classify_type", "extract_duckdb", "extract_postgres",
-           "extract_snowflake", "import_snapshot", "planned_statements"]
+           "extract_snowflake", "import_snapshot", "import_snapshots", "planned_statements"]

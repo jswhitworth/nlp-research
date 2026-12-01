@@ -33,6 +33,7 @@ uv run ontokit concepts show wn30:dog.n.01 -g wn-animal-n-01    # neighbours, gr
 uv run ontokit export jsonld -g wn-animal-n-01 -o animals.jsonld
 uv run ontokit sql snapshot --engine postgres -o data/ontokit/snapshots/shop.json   # catalog only; see below
 uv run ontokit sql import data/ontokit/snapshots/shop.json      # -> graph sql-postgres-<database>
+uv run ontokit sql import pg.json dw.json --strip-prefix RO_    # one graph from two catalogs of the same data
 uv run ontokit cache --model tiny:llama --prompts-file prompts.txt --locus resid_post:0-2 --locus attn_z:1:3
 uv run ontokit bench list --phase P1      # published numbers to reproduce
 uv run ontokit bench run                  # P0: every target reports "not implemented"
@@ -127,6 +128,42 @@ has not seen this project.
 | Postgres `INHERITS` | `is_a` |
 | Column type | A geometry hypothesis: boolean → direction, declared enum → polytope, number/date/timestamp → linear manifold, time of day → circular manifold, anything else → `untyped` |
 
+### Combining catalogs of the same data
+
+A warehouse copy often declares no keys, while the operational database it is loaded
+from enforces them. Import both and the copy's tables get the source's relations:
+
+```bash
+uv run ontokit sql import data/ontokit/snapshots/pg.json data/ontokit/snapshots/dw.json \
+    --strip-prefix RO_ --strip-prefix DEV_
+```
+
+- **Matching.** Tables match when their schema and table names are equal ignoring case,
+  so Postgres `public.orders` meets Snowflake `PUBLIC.ORDERS` with no settings. Columns
+  match the same way inside a matched table. A matched table is one concept with an
+  alias per catalog, so `postgres:shop.public.orders` and
+  `snowflake:ANALYTICS.PUBLIC.ORDERS` resolve to the same concept.
+- **Nothing is matched by guessing.** `--strip-prefix RO_` ignores a prefix on schema and
+  table names; `--schema-map public=RAW_PG` treats two schemas as one. When tables are
+  left unmatched, the report suggests the setting that would match them and how many
+  tables it would add. Run the import once with no settings to see the suggestions.
+- **Each relation says who declares it.** A relation gets one evidence record per
+  catalog that declares it. `concepts show` prints, for example,
+  `enforced in postgres:shop; declared in snowflake:ANALYTICS, not enforced`. A key
+  enforced at the source is a strong hint about the copy, not a guarantee: a copy can lag
+  or be filtered.
+- **Order matters for names only.** The first snapshot that has a table or column gives
+  its concept its id and first label, so list the most authoritative catalog first. Keys
+  and column types are taken from whichever catalog knows them: an enum in Postgres stays
+  an enum hypothesis even if the copy stores text.
+- **The report counts what the merge bought**: tables matched, relations declared by more
+  than one catalog, and relations between a catalog's tables that only another catalog
+  declares. It also lists tables found in one catalog only, and tables left unmerged
+  because two tables of one catalog would take the same name (`ORDERS` and `RO_ORDERS`
+  with `--strip-prefix RO_`; the unprefixed one is merged).
+- **Snapshots of one database taken schema by schema** can be imported together; a
+  foreign key that crosses schemas then resolves.
+
 Things to know before trusting a seeded graph:
 
 - **Declared is not checked.** Each `references` and `is_a` relation has an L0 evidence
@@ -214,5 +251,7 @@ It is not a finding: P0 has only run it on random tiny models and on synthetic d
 - There is no schema migration: a stored graph with another `schema_version` is refused.
   The version is `0.2.0` since the database import; re-import older WordNet graphs.
 - The database import reads declarations only: no row statistics, no inferred keys, no
-  merging of same-named columns, no enum values or check constraints as concepts.
+  merging of same-named columns across tables, no enum values or check constraints as
+  concepts. Catalogs are matched by exact name after the stated prefixes and schema
+  equivalences: a renamed table or column is not recognised.
 - Tolerances, phases and hardware tiers in `targets.yaml` are our estimates.

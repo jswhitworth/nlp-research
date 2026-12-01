@@ -176,3 +176,25 @@ def test_a_role_that_owns_nothing_sees_the_same_catalog(snapshots, server):
     assert [t.name for t in only.tables] == ["leads"]
     _, report = import_snapshot(only)
     assert report["dangling_foreign_keys"] == ["crm.leads(customer_id) -> public.customers"]
+
+
+def test_postgres_and_a_snowflake_copy_merge_with_no_settings(snapshots):
+    """Postgres folds names to lower case and Snowflake to upper, and `public` meets
+    `PUBLIC`, so the usual pair matches as it stands. The Snowflake side is canned rows."""
+    from test_sql_snowflake import FakeSnowflake, routes
+
+    from ontokit.ir.io.sql import extract_snowflake, import_snapshots
+
+    core, _, _ = snapshots
+    copy = extract_snowflake(FakeSnowflake(routes()), captured_at=T0)
+    g, report = import_snapshots([core, copy])
+    g.validate()
+    merge = report["merge"]
+    assert merge["matched_tables"] == 2 and merge["suggestions"] == [] and merge["relations_agreed"] == 1
+    orders = g.resolve("postgres:postgres.public.orders")
+    assert orders is g.resolve("snowflake:ANALYTICS.PUBLIC.ORDERS")
+    rel = next(r for r in g.relations.values() if r.predicate == "customer_id" and r.sources == [orders.id])
+    assert {g.datasets[e.dataset_id].name: e.value for e in g.evidence_for(rel.id)} == {
+        "sql-catalog:postgres:postgres": 1.0, "sql-catalog:snowflake:ANALYTICS": 0.0}
+    # The copy's own tables, and its key to a table Postgres does not have, are kept.
+    assert g.resolve("snowflake:ANALYTICS.PUBLIC.LEDGER") and report["references"] == 8 + 2

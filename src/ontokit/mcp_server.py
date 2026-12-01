@@ -25,10 +25,12 @@ negative result; `refuted` means a test failed to beat its controls.
 `import_wordnet_subtree` adds a WordNet 3.0 subtree (needs `make wordnet` once).
 Graphs named `sql-...` were seeded from a database catalog (`ontokit sql`): tables are
 entity concepts and columns attribute concepts, with aliases such as
-`postgres:shop.public.orders`. `show_concept` lists their `relations`: `has_attribute`
-and `references` (a foreign key; `enforced: false` means the database only declares it
-and does not check it, as on standard Snowflake tables). These relations are L0
-proposals read from the schema; nothing has tested them against the data.
+`postgres:shop.public.orders`. A graph built from several catalogs of the same data
+gives a matched table one concept with an alias per catalog. `show_concept` lists their
+`relations`: `has_attribute` and `references` (a foreign key). `declared` names each
+catalog that declares the relation and whether that engine enforces it; `enforced: false`
+means no catalog checks it, as on standard Snowflake tables. These relations are L0
+proposals read from schemas; nothing has tested them against the data.
 `list_bench_targets` lists the published results the toolkit must reproduce.
 """
 
