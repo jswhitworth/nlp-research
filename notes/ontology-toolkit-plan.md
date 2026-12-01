@@ -6,6 +6,8 @@ Updated 2026-12-01: added `platos-key` (Hazy Research, "Plato's Key"). It is the
 
 Updated 2026-12-01 (P0): the §10 decisions are settled and P0 is implemented as `src/ontokit/` (see `ONTOKIT.md`). §11 lists where the implementation departs from this plan.
 
+Updated 2026-12-01 (compute): no model runs locally. Model internals run on rented GPUs (RunPod); API models (OpenRouter) serve only the layers that need no internals. See §5.1. P1 now starts with a remote-workflow step, P1.0 (§8.1).
+
 ## 0. Scope and how to read this
 
 **What "ontology research" means here.** The reading list has no thread called "ontology". The whole corpus, though, is about the questions an ontology toolkit has to answer:
@@ -443,6 +445,28 @@ World-model and compositional claims use a parallel ladder: *executes* → *pass
 
 **Default target models:** Gemma-2-2B (public SAEs, transcoders and CLT) and Llama-3.1-8B (LHE, CRV, ADAG, beliefs-in-heads). Both are open-weight, and the toolkit requires open weights for everything below the reasoning layer.
 
+### 5.1 Where things run (decided 2026-12-01)
+
+The owner's machine is an M1 Pro with 16 GB, so it is a T0 machine only. All of this section is our decision (*speculative* as to cost and fit until P1.0 has run).
+
+| Where | What runs there |
+|---|---|
+| Laptop (T0) | The IR and store; every analysis that reads *cached* activations; the bench registry; tests (tiny random models built in-process). No real model is loaded here. |
+| Rented GPU pod (RunPod; T1–T3) | Everything that needs a real model's internals: activation caching, and every intervention (steering, patching, ablation), which needs the model in the loop and cannot be done from a cache. |
+| API gateway (OpenRouter) | Only work that needs model *outputs*: LLM-judged labelling (D-4), writing probabilistic programs (W-2, W-4), behavioural benchmarks (S-3). |
+
+Why this split works:
+- A cache hit needs neither the model nor a GPU, so a run computed on a pod can be analysed on the laptop.
+- Activations are stored per prompt, so an interrupted pod resumes without recomputing finished prompts. This makes cheaper interruptible pods usable.
+- In half precision Gemma-2-2B is about 5 GB of weights and Llama-3.1-8B about 16 GB, so a 24 GB card should cover activation caching for both. The 80 GB tier is for the heavier methods (LHE Jacobians, attribution graphs).
+
+Limits of the API gateway:
+- It never exposes activations, so nothing below the reasoning layer can use it.
+- Weights are not pinned. Providers can serve quantized variants and change them without notice. An API model therefore needs its own provenance record (provider, model slug, access date, stated quantization), and its results must never be recorded as evidence about a grounding.
+- Token log-probabilities are not available from every provider. PPoT (W-7) needs them, so each provider must be checked before use. *Not yet verified.*
+
+Prices are not recorded here: they change, and none were checked when this was written. Each pod job records its GPU type and wall time so that cost can be worked out from the current price.
+
 ---
 
 ## 6. Benchmarks and reproduction targets
@@ -542,14 +566,38 @@ Each phase ends with reproduction targets from §6 passing in CI on cached fixtu
 | Phase | When | Deliverables | Exit criteria |
 |---|---|---|---|
 | **P0 Foundations** | Jan | IR (pydantic) + store; evidence ledger; activation cache and hooks for Gemma-2-2B and Llama-3.1-8B; bench registry; CLI/MCP skeleton | round-trip a WordNet subtree with groundings; cache reproducible by hash |
-| **P1 Geometry + validation core** | Feb–Apr | G-1, G-2, G-4, G-5, G-6, G-10; V-1, V-2 (M operators), V-3, V-6; S-1; control suite | targets for lrh-geometry#17, geometry-of-concepts-dissertation#38, hierarchical-concepts#17, lattice-representation#20, concepts-whisper#15 (subset of models); **POC: B1** |
+| **P1 Geometry + validation core** | Feb–Apr | **P1.0 remote workflow first (§8.1)**; then G-1, G-2, G-4, G-5, G-6, G-10; V-1, V-2 (M operators), V-3, V-6; S-1; control suite | P1.0 exit criteria (§8.1); then targets for lrh-geometry#17, geometry-of-concepts-dissertation#38, hierarchical-concepts#17, lattice-representation#20, concepts-whisper#15 (subset of models); **POC: B1** |
 | **P2 Manifolds + alignment + transfer** | Apr–Jun | G-7, G-8, G-9, G-11; A-1 to A-5 (A-6 experimental); manifold interventions; rebuilt factual-recall swap set | shape-happens#17 shape classes; aristotelian-view#25 calibration result; platos-key#2 transfer median on our model pairs; **POC: B6, then B9** |
-| **P3 Discovery + causal harness** | May–Aug | D-1 to D-4, D-7; V-4, V-5; R-1 | llms-annotate-graphs#7, probe-prompting#17 (USA), crv#24 (Arithmetic); **POC: B2** |
+| **P3 Discovery + causal harness** | May–Aug | D-1 to D-4, D-7; V-4, V-5; R-1; API-model adapter (OpenRouter) with its own provenance record, for D-4 labelling | llms-annotate-graphs#7, probe-prompting#17 (USA), crv#24 (Arithmetic); **POC: B2** |
 | **P4 Mental and latent states** | Jul–Sep | IR-5 store; S-2, S-3; V-7 scorecard; S-4, S-5 (experimental) | brittle-minds#21, dynamic-tom#8, beliefs-in-heads#10; **POC: B5** |
 | **P5 Executable + compositional** | Aug–Nov | W-1, W-2, W-4 to W-7; C-1, C-2, C-5; C-3/C-4 experimental | Model Olympics fit (open-world-cognition#14); lambeq-discocirc#19 coverage; compositional-framework#59; **POC: B4** |
 | **P6 Integration** | Nov–Dec | the five pipelines in §4.4 end to end; reports; MCP tools; stabilize the experimental flags | one ontology carried through all layers, with evidence cards; **POC: B3 or B8**; 2028 plan |
 
 **Order.** Validation comes before discovery on purpose: concepts that discovery proposes are worthless without the harness that tests them (§1.5).
+
+### 8.1 P1.0: remote workflow (first step of P1)
+
+Nothing in P1 can produce a real result until a real model has been run, and no real model runs locally (§5.1). P1.0 makes "compute on a pod, analyse on the laptop" routine before any geometry module is written. All of it is our design (*speculative*).
+
+**Before the session, the owner must:**
+- accept the Gemma and Llama licences on Hugging Face and create a read token;
+- have a RunPod account with a network volume (so weights download once, not once per pod).
+
+**Deliverables**
+
+| # | Deliverable | Notes |
+|---|---|---|
+| 1 | Pod bootstrap script | Clone the repo, `uv sync --extra models`, read the Hugging Face token from the environment, point the Hugging Face cache at the network volume. No secrets in git. |
+| 2 | Batched activation caching | Paying per GPU-hour makes this the first code change. Open question to settle in the design step: batching must not change what a run key means. Either batch only prompts of equal token length (no padding) and check that the activations digest matches the unbatched run, or make batch size part of the key. |
+| 3 | Cache pack and unpack | One archive per run (run file, shards, digest); unpack verifies the digest. One file per prompt is too slow to copy at 100K prompts. The transfer tool itself (rsync, object storage) is not prescribed. |
+| 4 | Job format | An experiment file that a pod runs end to end with one command, producing a concept graph and a cache pack. The laptop merges the graph into its store; merging is idempotent and a conflicting id is an error. Each job records GPU type, wall time and library versions. |
+| 5 | Real-model checks | A test marked `gated`, run only on a pod: the hook-point identities of `tests/ontokit/test_hooks.py` on Gemma-2-2B and Llama-3.1-8B at their pinned revisions. This closes the item P0 left unverified (§11). |
+
+**Exit criteria**
+- On a pod, the hook identities hold for both default models at their pinned revisions.
+- A cache run computed on a pod, packed, copied and unpacked on the laptop is a hit there with the same activations digest, and the P0 slice (`ground_contrast`) runs from it on CPU with no model loaded.
+- A job killed part-way resumes without recomputing finished prompts.
+- One WordNet contrast is grounded on Gemma-2-2B, giving the first evidence record measured on a real model. It is a single L1 result under the P0 slice's known limits (bare lemmas, split by lemma), not yet a reproduction target.
 
 **Optional work.** W-8 (distilling posteriors into an LLM), D-6 (global weights), G-12 (dual coordinates) and dual steering are scheduled only if time allows.
 
@@ -558,7 +606,8 @@ Each phase ends with reproduction targets from §6 passing in CI on cached fixtu
 ## 9. Risks, gaps and non-goals
 
 **Risks**
-- **Compute.** The full replications are expensive (§5 T3). *Mitigation:* reproduce on the default models and subsets, and mark which targets are partial.
+- **Compute.** The full replications are expensive (§5 T3), and every GPU-hour is rented (§5.1). *Mitigation:* reproduce on the default models and subsets, mark which targets are partial, and record GPU type and wall time per job.
+- **API models are not pinned** (§5.1). *Mitigation:* a separate provenance record for them, and no grounding evidence from them.
 - **Scope of the evidence.**
   - Many results are single-token, English and ≤ 9B (lrh-geometry#36; concepts-whisper#11; beliefs-in-heads#18).
   - Hierarchies are single-parent only (hierarchical-concepts#30).
@@ -628,8 +677,8 @@ These need an owner's call before P0. A recommendation is given for each.
 
 **Recommended changes to later phases**
 
-- P1 should start by loading Gemma-2-2B and running the hook-point identity tests on it. Gemma-2 normalizes sublayer outputs before the residual add, so `attn_out` and `mlp_out` are not residual contributions there, which matters for G-5 and for any per-component attribution.
-- P1 needs batching in the activation cache before G-2's 100K random pairs are practical.
+- (Scheduled as P1.0, §8.1.) P1 should start by loading Gemma-2-2B and running the hook-point identity tests on it. Gemma-2 normalizes sublayer outputs before the residual add, so `attn_out` and `mlp_out` are not residual contributions there, which matters for G-5 and for any per-component attribution.
+- (Scheduled as P1.0, §8.1.) P1 needs batching in the activation cache before G-2's 100K random pairs are practical.
 - The required baseline names per level (`random_matched`, `influence_topk`, `self_swap`, …) are a P0 convention. P1's control suite should own them, and bump the evidence rule version when it does.
 - `TransferMap`, `Assertion` and `ManifoldChart` are marked provisional. Each should be revisited in the phase that first produces one (P2, P4, P2), before data accumulates.
 - Tolerances in `bench/targets.yaml` are provisional. Set them from observed seed-to-seed variation in P1.

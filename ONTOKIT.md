@@ -110,6 +110,8 @@ It is not a finding: P0 has only run it on random tiny models and on synthetic d
   is P1 work.
 - Hook points cover `llama` and `gemma2` model types only, and the model's own basis (no
   SAE or transcoder dictionaries yet).
+- No real model runs on the development laptop. Model runs are planned for rented GPU pods, with
+  analysis done locally on cached activations (plan §5.1; the workflow is P1.0, plan §8.1).
 - The default models have not been loaded by this code: tests never download weights.
   The first real run should check the hook identities in `tests/ontokit/test_hooks.py`
   on Gemma-2-2B.
