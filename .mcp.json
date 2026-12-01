@@ -3,6 +3,10 @@
     "research": {
       "command": "uv",
       "args": ["run", "--quiet", "research-etl-kit", "mcp"]
+    },
+    "ontokit": {
+      "command": "uv",
+      "args": ["run", "--quiet", "ontokit", "mcp"]
     }
   }
 }

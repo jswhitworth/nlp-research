@@ -1,0 +1,16 @@
+# Default target models (plan §5, §10 decision 2). Both are gated on Hugging Face:
+# accept the licence on the model page and log in (`hf auth login`) before loading.
+# Revisions are commit shas read from the Hugging Face metadata API on 2026-12-01.
+# ontokit never downloads weights unless you run a command that names a model.
+gemma-2-2b:
+  id: google/gemma-2-2b
+  revision: c5ebcd40d208330abc697524c919956e692655cf
+  model_type: gemma2
+  gated: true
+  tier: T1
+llama-3.1-8b:
+  id: meta-llama/Llama-3.1-8B
+  revision: d04e592bb4f6aa9cfee91e2e20afa771667e1d4b
+  model_type: llama
+  gated: true
+  tier: T2

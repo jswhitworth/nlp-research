@@ -2,6 +2,7 @@
 data/
 *.pdf
 .venv/
+.venv-core/
 __pycache__/
 *.pyc
 .pytest_cache/

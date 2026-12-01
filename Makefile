@@ -3,9 +3,13 @@
 
 .DEFAULT_GOAL := help
 KIT := uv run research-etl-kit
+ONTO := uv run ontokit
+# A second, torch-free environment used only by `make test-core`.
+CORE_ENV := .venv-core
 ARGS ?=
 
-.PHONY: help setup doctor fetch extract index search all resolve status test clean-data
+.PHONY: help setup doctor fetch extract index search all resolve status test clean-data \
+	onto-setup onto-doctor wordnet onto-import concepts bench bench-run test-core
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
@@ -40,8 +44,36 @@ resolve: ## Suggest arXiv versions of non-arXiv resources
 status: ## Show per-resource progress
 	@$(KIT) status
 
-test: ## Run the test suite
-	uv run pytest $(ARGS)
+test: ## Run all tests for both packages (installs the [models] extra)
+	uv sync --extra models
+	ONTOKIT_REQUIRE_MODELS=1 uv run pytest $(ARGS)
+
+test-core: ## Run the ontokit tests in a separate environment without torch
+	UV_PROJECT_ENVIRONMENT=$(CORE_ENV) uv sync
+	@UV_PROJECT_ENVIRONMENT=$(CORE_ENV) uv run --no-sync python -c "import importlib.util as u, sys; sys.exit('torch is installed in $(CORE_ENV)' if u.find_spec('torch') else 0)"
+	UV_PROJECT_ENVIRONMENT=$(CORE_ENV) uv run --no-sync pytest tests/ontokit $(ARGS)
+
+onto-setup: ## Install ontokit with the [models] extra, then `ontokit doctor`
+	uv sync --extra models
+	@$(ONTO) doctor
+
+onto-doctor: ## Check ontokit's extras, devices, data directory and WordNet
+	@$(ONTO) doctor
+
+wordnet: ## Download the pinned WordNet 3.0 into data/ontokit/wordnet/ (10 MB)
+	$(ONTO) wordnet download
+
+onto-import: ## Import a WordNet subtree, e.g. make onto-import ARGS="animal.n.01 --max-depth 3"
+	$(ONTO) wordnet import $(ARGS)
+
+concepts: ## List concepts, e.g. make concepts ARGS="-g wn-animal-n-01 -q dog"
+	@$(ONTO) concepts list $(ARGS)
+
+bench: ## List the reproduction targets (expected values, tolerances, corpus refs)
+	@$(ONTO) bench list $(ARGS)
+
+bench-run: ## Run the reproduction targets (P0: each reports "not implemented")
+	@$(ONTO) bench run $(ARGS)
 
 clean-data: ## Delete data/ (all downloads and outputs)
 	rm -rf data
