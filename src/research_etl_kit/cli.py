@@ -1,4 +1,4 @@
-"""Command line: research-etl-kit fetch | resolve | extract | compare | status."""
+"""Command line: research-etl-kit doctor | fetch | resolve | extract | status."""
 
 from __future__ import annotations
 
@@ -68,6 +68,72 @@ def extract(ids: Ids = None, thread: Thread = None,
                      "extract_errors": json.dumps(o.errors) if o.errors else ""})
     write_status(rows)
     typer.echo(f"Report: {compare_report(outcomes)}")
+
+
+@app.command()
+def doctor(offline: bool = typer.Option(False, help="Skip the network check")) -> None:
+    """Check that the toolkit's dependencies are installed and working."""
+    import importlib.util
+    import os
+    import sys
+
+    from .extract import _pandoc
+    from .paths import DATA_DIR
+
+    failed = False
+
+    def report(ok: bool | None, name: str, detail: str) -> None:
+        mark = {True: "ok  ", False: "FAIL", None: "--  "}[ok]
+        typer.echo(f"[{mark}] {name}: {detail}")
+
+    report(True, "python", sys.version.split()[0])
+    try:
+        path, ver = _pandoc.binary()
+        report(True, "pandoc", f"{ver} ({path})")
+    except RuntimeError as exc:
+        failed = True
+        report(False, "pandoc", f"{exc}")
+
+    for extra in ("docling", "marker"):
+        has = importlib.util.find_spec(extra) is not None
+        report(True if has else None, extra,
+               "installed" if has else f"optional, not installed (uv sync --extra {extra})")
+
+    grobid = os.environ.get("RESEARCH_ETL_KIT_GROBID_URL")
+    if not grobid:
+        report(None, "grobid", "optional, RESEARCH_ETL_KIT_GROBID_URL not set")
+    else:
+        import httpx
+
+        try:
+            httpx.get(f"{grobid.rstrip('/')}/api/isalive", timeout=5).raise_for_status()
+            report(True, "grobid", grobid)
+        except httpx.HTTPError as exc:
+            report(False, "grobid", f"{grobid} not reachable ({exc.__class__.__name__})")
+
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        probe = DATA_DIR / ".write-test"
+        probe.write_text("")
+        probe.unlink()
+        report(True, "data dir", str(DATA_DIR))
+    except OSError as exc:
+        failed = True
+        report(False, "data dir", f"{DATA_DIR} not writable ({exc})")
+
+    if offline:
+        report(None, "network", "skipped")
+    else:
+        with client() as c:
+            try:
+                c.head("https://arxiv.org/", timeout=10)
+                report(True, "network", "arxiv.org reachable")
+            except Exception as exc:  # noqa: BLE001 - any failure means no network
+                failed = True
+                report(False, "network", f"arxiv.org not reachable ({exc.__class__.__name__})")
+
+    typer.echo("All required checks passed." if not failed else "Fix the FAIL items above.")
+    raise typer.Exit(1 if failed else 0)
 
 
 @app.command()

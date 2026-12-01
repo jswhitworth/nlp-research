@@ -10,7 +10,7 @@ Language is not assumed to be the medium of reasoning. It is one interface to it
 
 - `README.md` — the curated reading list, grouped by research thread. Keep it the single source of truth for resources.
 - `resources/manifest.csv` — machine-readable list of every resource (one row per URL), the input to the toolkit.
-- `src/research_etl_kit/`, `tests/`, `TOOLKIT.md` — the Python ingestion toolkit (fetch → extract → normalize). Run with `uv run research-etl-kit …`.
+- `src/research_etl_kit/`, `tests/`, `TOOLKIT.md` — the Python ingestion toolkit (fetch → extract → normalize). Run with `make …` (see `make help`) or `uv run research-etl-kit …`.
 - `data/` — git-ignored output of the toolkit (raw downloads, extracted text, reports).
 - `pocs/` (when added) — proofs of concept. One subfolder per POC, each with its own README stating the question, method, how to run it, and results.
 - `notes/` (when added) — paper notes and 2027 project plans.

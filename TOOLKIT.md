@@ -6,33 +6,45 @@ LLM-ready Markdown + JSON. Downstream processing (chunking, embedding, analysis)
 
 ## Setup
 
+Needs [uv](https://docs.astral.sh/uv/) and **pandoc ≥ 3.1**:
+
 ```bash
-uv sync                      # core: PyMuPDF, trafilatura, pypandoc-binary
-uv sync --extra docling      # optional: Docling PDF extractor (CPU ok, slow first run)
-uv sync --extra marker       # optional: Marker PDF extractor (GPU recommended)
+brew install uv pandoc
+make setup                   # uv sync, then `research-etl-kit doctor`
 ```
 
-**pandoc ≥ 3.1 is required.** The toolkit uses `$RESEARCH_ETL_KIT_PANDOC` if set, then the
-binary bundled by `pypandoc-binary` if it runs, then `pandoc` on `PATH`. On Apple Silicon
-without Rosetta the bundled binary does not run (the arm64 wheel ships an x86_64 pandoc),
-so install one with `brew install pandoc`. The version used is recorded in every output.
+`make doctor` (or `uv run research-etl-kit doctor`) checks pandoc, the optional extractors,
+that `data/` is writable and that arXiv is reachable, and says how to fix anything missing.
 
-Optional GROBID (structured references from PDFs):
+The toolkit uses `$RESEARCH_ETL_KIT_PANDOC` if set, then the binary bundled by
+`pypandoc-binary` if it runs, then `pandoc` on `PATH`. On Apple Silicon without Rosetta the
+bundled binary does not run (the arm64 wheel ships an x86_64 pandoc), hence the Homebrew
+install. The version used is recorded in every output.
+
+Optional extractors:
 
 ```bash
-docker run --rm -p 8070:8070 grobid/grobid:0.8.1
+uv sync --extra docling      # Docling PDF extractor (CPU ok, slow first run)
+uv sync --extra marker       # Marker PDF extractor (GPU recommended)
+docker run --rm -p 8070:8070 grobid/grobid:0.8.1      # GROBID: structured references from PDFs
 export RESEARCH_ETL_KIT_GROBID_URL=http://localhost:8070
 ```
 
 ## Usage
 
 ```bash
-uv run research-etl-kit fetch                    # download everything (or: fetch <id> ..., --thread 03-mech-interp)
-uv run research-etl-kit extract                  # run every available extractor, pick a primary text
-uv run research-etl-kit resolve                  # suggest arXiv versions for non-arXiv PDFs
-uv run research-etl-kit status                   # per-resource progress
-uv run pytest
+make all                                   # fetch + extract everything
+make fetch ARGS="coconut lrh-geometry"     # selected ids; or ARGS="--thread 03-mech-interp"
+make extract ARGS="--only latex-pandoc"
+make resolve                               # suggest arXiv versions for non-arXiv PDFs
+make status                                # per-resource progress
+make test
 ```
+
+Each target wraps `uv run research-etl-kit …`, which you can also call directly. The bare
+`research-etl-kit` command is only on your `PATH` inside the project environment: either
+`source .venv/bin/activate`, or use [direnv](https://direnv.net/) with the included `.envrc`
+(`direnv allow` once).
 
 ## Pipeline
 

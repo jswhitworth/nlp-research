@@ -188,3 +188,13 @@ def test_tikzfig_and_color_env():
         r"a \[ \scalebox{0.8}{\tikzfig{x}} \] b \[ x^2 \] \ctikzfig{y} \def\bR{\begin{color}{red}}\def\e{\end{color}}")
     assert out.count("[figure drawing omitted]") == 2
     assert r"\[ x^2 \]" in out and "color}" not in out
+
+
+def test_doctor_offline_runs():
+    from typer.testing import CliRunner
+
+    from research_etl_kit.cli import app
+
+    result = CliRunner().invoke(app, ["doctor", "--offline"])
+    assert "pandoc" in result.output and "network: skipped" in result.output
+    assert result.exit_code in (0, 1)
