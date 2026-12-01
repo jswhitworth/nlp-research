@@ -9,8 +9,11 @@ The reading list below is also in [`resources/manifest.csv`](resources/manifest.
 ```bash
 brew install uv pandoc   # once
 make setup               # install the Python environment and check prerequisites
-make all                 # fetch, then extract
+make all                 # fetch, then extract and index
+make search Q="causal inner product"
 ```
+
+Agents can search the corpus through the `research` MCP server in `.mcp.json`, or start from `data/processed/INDEX.md`.
 
 Run `make` to list the other tasks. See [TOOLKIT.md](TOOLKIT.md) for details.
 

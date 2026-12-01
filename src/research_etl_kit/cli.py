@@ -1,4 +1,4 @@
-"""Command line: research-etl-kit doctor | fetch | resolve | extract | status."""
+"""Command line: research-etl-kit doctor | fetch | resolve | extract | index | search | outline | section | mcp | status."""
 
 from __future__ import annotations
 
@@ -68,6 +68,10 @@ def extract(ids: Ids = None, thread: Thread = None,
                      "extract_errors": json.dumps(o.errors) if o.errors else ""})
     write_status(rows)
     typer.echo(f"Report: {compare_report(outcomes)}")
+    from . import search as corpus
+
+    stats = corpus.build()
+    typer.echo(f"Search index: {stats['documents']} documents, {stats['passages']} passages")
 
 
 @app.command()
@@ -134,6 +138,63 @@ def doctor(offline: bool = typer.Option(False, help="Skip the network check")) -
 
     typer.echo("All required checks passed." if not failed else "Fix the FAIL items above.")
     raise typer.Exit(1 if failed else 0)
+
+
+@app.command()
+def index() -> None:
+    """Rebuild the search index (data/index.db) and data/processed/INDEX.md."""
+    from . import search as corpus
+
+    stats = corpus.build()
+    typer.echo(f"Indexed {stats['documents']} documents, {stats['sections']} sections, "
+               f"{stats['passages']} passages -> {stats['db']}")
+    typer.echo(f"Corpus map: {corpus.INDEX_MD}")
+
+
+@app.command()
+def search(query: Annotated[str, typer.Argument(help='Keywords; "quote exact phrases"')],
+           limit: Annotated[int, typer.Option("-k", "--limit")] = 10, thread: Thread = None,
+           doc: Annotated[Optional[list[str]], typer.Option(help="Only these document ids")] = None,
+           as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Search the processed corpus; prints <id>#<section> refs for `section`."""
+    from . import search as corpus
+
+    hits = corpus.search(query, limit=limit, thread=thread, doc_ids=doc)
+    if as_json:
+        typer.echo(json.dumps(corpus.hits_as_dicts(hits), indent=2, ensure_ascii=False))
+        return
+    if not hits:
+        typer.echo("No matches.")
+    for h in hits:
+        typer.echo(f"{h.ref}  [{h.score}]  {h.title}\n    § {h.heading}\n    {h.snippet}\n")
+
+
+@app.command()
+def section(ref: Annotated[str, typer.Argument(help="<doc id>#<section number>, as printed by search")]) -> None:
+    """Print one section's full text."""
+    from . import search as corpus
+
+    s = corpus.get_section(*corpus.parse_ref(ref))
+    typer.echo(f"# {s['title']}\n## {s['heading']}  ({s['ref']}, {s['words']} words)\n\n{s['text']}")
+
+
+@app.command()
+def outline(doc_id: str) -> None:
+    """List a document's numbered sections (use with `section <id>#<n>`)."""
+    from . import search as corpus
+
+    o = corpus.outline(doc_id)
+    typer.echo(f"{o['title']} ({o['id']}, {o['words']:,} words)")
+    for s in o["sections"]:
+        typer.echo(f"{s['n']:>4}  {'  ' * max(s['level'] - 1, 0)}{s['heading']}  ({s['words']} words)")
+
+
+@app.command()
+def mcp() -> None:
+    """Run the corpus-search MCP server on stdio (configured in .mcp.json)."""
+    from .mcp_server import main
+
+    main()
 
 
 @app.command()

@@ -5,7 +5,7 @@
 KIT := uv run research-etl-kit
 ARGS ?=
 
-.PHONY: help setup doctor fetch extract all resolve status test clean-data
+.PHONY: help setup doctor fetch extract index search all resolve status test clean-data
 
 help: ## Show this help
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-11s %s\n", $$1, $$2}'
@@ -21,8 +21,16 @@ doctor: ## Check pandoc, optional extractors and network access
 fetch: ## Download raw sources into data/raw/
 	$(KIT) fetch $(ARGS)
 
-extract: ## Extract text into data/processed/
+extract: ## Extract text into data/processed/ (also rebuilds the search index)
 	$(KIT) extract $(ARGS)
+
+index: ## Rebuild the search index and data/processed/INDEX.md
+	$(KIT) index
+
+search: export Q := $(Q)
+search: ## Search the corpus, e.g. make search Q="causal inner product"
+	@test -n "$$Q" || { echo 'Usage: make search Q="your query"'; exit 1; }
+	@$(KIT) search "$$Q" $(ARGS)
 
 all: fetch extract ## Fetch, then extract
 

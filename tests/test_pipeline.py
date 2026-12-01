@@ -198,3 +198,60 @@ def test_doctor_offline_runs():
     result = CliRunner().invoke(app, ["doctor", "--offline"])
     assert "pandoc" in result.output and "network: skipped" in result.output
     assert result.exit_code in (0, 1)
+
+
+def _doc(doc_id, sections, thread="01-test"):
+    text = "\n\n".join(t for _, _, t in sections)
+    return {
+        "id": doc_id, "title": f"Title {doc_id}", "authors": ["A. Author"], "thread": thread,
+        "venue_year": "2026", "source_type": "arxiv", "source_url": f"https://arxiv.org/abs/{doc_id}",
+        "input_format": "latex", "extractor": "latex-pandoc", "extractor_version": "test",
+        "markdown": text, "sections": [{"heading": h, "level": l, "text": t} for h, l, t in sections],
+        "references": [], "content_sha256": "", "raw_sha256": "",
+        "quality": {"chars": len(text), "words": len(text.split()), "sections": len(sections),
+                    "math_spans": 0, "garbled_ratio": 0.0, "flags": []},
+    }
+
+
+def test_search_index(tmp_path):
+    import json
+
+    from research_etl_kit import search as s
+
+    processed = tmp_path / "processed"
+    (processed / "lrh").mkdir(parents=True)  # per-extractor subfolders must be ignored
+    long_text = "\n\n".join(f"Paragraph {i} " + "filler " * 120 for i in range(5)) + "\n\nThe causal inner product appears here."
+    docs = [
+        _doc("lrh", [("Title lrh", 1, ""), ("Introduction", 2, "Concepts are directions."),
+                     ("**Causal** inner product", 3, long_text)]),
+        _doc("tom", [("Title tom", 1, ""), ("Probing", 2, "Theory of mind and belief probes.")], thread="04-tom"),
+    ]
+    for d in docs:
+        (processed / f"{d['id']}.json").write_text(json.dumps(d))
+    (processed / "lrh" / "pymupdf4llm.json").write_text(json.dumps(_doc("dup", [("x", 1, "causal")])))
+
+    db = tmp_path / "index.db"
+    stats = s.build(processed, db, processed / "INDEX.md")
+    assert stats["documents"] == 2 and stats["passages"] > stats["sections"] - 2  # long section split
+
+    con = s.connect(db, rebuild_if_stale=False)
+    hits = s.search("causal inner product", con=con)
+    assert [h.ref for h in hits] == ["lrh#2"]  # one hit per section despite several passages
+    assert hits[0].heading == "Introduction > Causal inner product"  # path, emphasis removed
+    assert s.search("chain-of-thought", con=con) == []  # hyphenated term is safe FTS syntax
+    assert s.search('"belief probes" nonexistentword', con=con)[0].doc_id == "tom"  # falls back to any
+    assert s.search("probing", thread="01-test", con=con) == []
+    sec = s.get_section(*s.parse_ref("lrh#1"), con=con)
+    assert sec["text"] == "Concepts are directions." and sec["of_sections"] == 3
+    assert [d["id"] for d in s.list_documents(con=con)] == ["lrh", "tom"]
+    assert "### `lrh`: Title lrh" in (processed / "INDEX.md").read_text()
+    with pytest.raises(ValueError):
+        s.parse_ref("lrh")
+
+
+def test_fts_query_is_sanitized():
+    from research_etl_kit.search import to_match
+
+    assert to_match('LRH: "causal  inner" AND -x*') == '"LRH" AND "causal inner" AND "AND" AND "x"'
+    assert to_match("chain-of-thought", "any") == '"chain of thought"'
+    assert to_match("!!!") == ""
