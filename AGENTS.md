@@ -1,0 +1,20 @@
+# AGENTS.md
+
+## Purpose
+
+This repo is for surveying the state of the art in NLP as of late 2026 and planning research projects for 2027. The focus is on how ideas, intent and reasoning can be represented and quantified: the geometry of concepts in language models, interpretability of reasoning, formal and probabilistic "languages of thought", and compositional mathematical models of meaning.
+
+Language is not assumed to be the medium of reasoning. It is one interface to it, so non-linguistic and latent representations are in scope.
+
+## Layout
+
+- `README.md` — the curated reading list, grouped by research thread. Keep it the single source of truth for resources.
+- `pocs/` (when added) — proofs of concept. One subfolder per POC, each with its own README stating the question, method, how to run it, and results.
+- `notes/` (when added) — paper notes and 2027 project plans.
+
+## Conventions for agents
+
+- When adding a resource to `README.md`, put it under the right thread with title, authors, venue/year, a one-line summary, and a link. Prefer arXiv abstract pages or official proceedings links. Verify that links resolve and do not invent citations.
+- Keep POCs small and reproducible: pin dependencies, use a fixed random seed, and document hardware needs (for example, which open-weight model and how much GPU memory).
+- Don't commit model weights, large datasets or secrets. Use `.gitignore` and download scripts.
+- Mark claims in notes as either established (cited) or speculative.
