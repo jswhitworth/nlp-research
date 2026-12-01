@@ -195,9 +195,9 @@ def test_snowflake_schema_list_narrows_every_statement():
 
 
 def test_snowflake_notes_a_truncated_show(monkeypatch):
-    from ontokit.ir.io.sql import extract
+    from ontokit.ir.io.sql import catalog_reader
 
-    monkeypatch.setattr(extract, "_SF_SHOW_LIMIT", 5)  # the canned primary keys have 5 rows
+    monkeypatch.setattr(catalog_reader, "_SF_SHOW_LIMIT", 5)  # the canned primary keys have 5 rows
     snap = extract_snowflake(FakeSnowflake(routes()), captured_at=T0)
     assert any("SHOW PRIMARY KEYS IN DATABASE ANALYTICS returned 5 rows" in n for n in snap.notes)
 

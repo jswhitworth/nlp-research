@@ -211,29 +211,17 @@ def sql_snapshot(engine: Annotated[str, typer.Option(help="postgres, snowflake o
     Snowflake a named connection from its own connections.toml. --dry-run prints the
     statements without connecting.
     """
-    from .ir.io.sql import EXTRACTORS
-    from .ir.io.sql.connect import ConnectError, connect
+    from .ir.io.sql import EXTRACTORS, catalog_reader
+    from .ir.io.sql.catalog_reader import ConnectError, connect
 
-    if engine not in EXTRACTORS:
-        _fail(f"unknown engine {engine!r} (choose from {', '.join(sorted(EXTRACTORS))})")
-    options = {"schemas": schema or None}
-    if database is not None:
-        if engine != "snowflake":
-            _fail("--database applies to Snowflake; other engines read the database they connect to")
-        options["database"] = database
-    if dry_run:
-        from .ir.io.sql import planned_statements
-
-        statements = planned_statements(engine, **options)
-        typer.echo(f"-- {len(statements)} statements for {engine}; nothing was connected to or run.")
-        if engine == "snowflake":
-            typer.echo("-- The REFERENTIAL_CONSTRAINTS statement runs only if SHOW IMPORTED KEYS is unavailable.")
-        for statement in statements:
-            typer.echo(f"{statement};")
-        return
-    if output is None:
-        _fail("give the snapshot file to write with -o (or use --dry-run)")
     try:
+        if engine not in EXTRACTORS:
+            raise ConnectError(f"unknown engine {engine!r} (choose from {', '.join(sorted(EXTRACTORS))})")
+        options = catalog_reader.extract_options(engine, schemas=schema, database=database)
+        if dry_run:
+            return typer.echo(catalog_reader.dry_run_text(engine, **options))
+        if output is None:
+            raise ConnectError("give the snapshot file to write with -o (or use --dry-run)")
         conn = connect(engine, dsn_env=dsn_env, connection=connection, path=path)
         try:
             snap = EXTRACTORS[engine](conn, **options)
@@ -245,12 +233,7 @@ def sql_snapshot(engine: Annotated[str, typer.Option(help="postgres, snowflake o
         _fail(f"{type(exc).__name__}: {exc}")
     output.parent.mkdir(parents=True, exist_ok=True)
     snap.dump(output)
-    n = {kind: sum(t.kind == kind for t in snap.tables) for kind in ("table", "view")}
-    keyed = sum(bool(t.primary_key) for t in snap.tables)
-    fks = [fk for t in snap.tables for fk in t.foreign_keys]
-    typer.echo(f"{output}: {snap.engine} {snap.database}: {n['table']} tables ({keyed} with a primary key), "
-               f"{n['view']} views, {len(fks)} foreign keys ({sum(fk.enforced for fk in fks)} enforced)  "
-               f"[{snap.sha256()[:12]}]")
+    typer.echo(f"{output}: {catalog_reader.summary(snap.model_dump(mode='json'))}  [{snap.sha256()[:12]}]")
     for note in snap.notes:
         typer.echo(f"  note: {note}")
 

@@ -12,7 +12,7 @@ Language is not assumed to be the medium of reasoning. It is one interface to it
 - `resources/manifest.csv` — machine-readable list of every resource (one row per URL), the input to the toolkit.
 - `src/research_etl_kit/`, `tests/`, `TOOLKIT.md` — the Python ingestion toolkit (fetch → extract → normalize). Run with `make …` (see `make help`) or `uv run research-etl-kit …`.
 - `src/ontokit/`, `tests/ontokit/`, `ONTOKIT.md` — the ontology toolkit (plan: `notes/ontology-toolkit-plan.md`). Run with `make …` or `uv run ontokit …`. Its core must not import torch; model code lives in `ontokit.models` behind the `[models]` extra.
-- `SNOWFLAKE-SNAPSHOT.md` — a standalone guide for someone outside the project who is asked to take a Snowflake catalog snapshot (`ontokit sql snapshot`). A test keeps its statement list in step with the code.
+- `SNOWFLAKE-SNAPSHOT.md` — a standalone guide for someone outside the project who is asked to take a Snowflake catalog snapshot. A test keeps its statement list in step with the code. The reader it uses, `src/ontokit/ir/io/sql/catalog_reader.py`, must stay a single file that imports only the standard library, because people run it without this project.
 - `data/` — git-ignored output of both toolkits (raw downloads, extracted text, reports, search index; `data/ontokit/` holds concept graphs, activation caches and WordNet).
 - `pocs/` (when added) — proofs of concept. One subfolder per POC, each with its own README stating the question, method, how to run it, and results.
 - `notes/` — paper notes and 2027 project plans.

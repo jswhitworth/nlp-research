@@ -720,7 +720,7 @@ Everything in this section is our design (*speculative*). No paper in the corpus
 **Why it exists.** The goal behind it is an ontology built from an organisation's own stores: databases, wikis, tickets, chat. Databases come first because a catalog is the only one of those sources that states its structure outright. This is a different line of work from the rest of the plan, which studies concepts inside models. It shares the IR and the evidence ledger, and nothing else yet.
 
 **What was built** (`src/ontokit/ir/io/sql/`, documented in `ONTOKIT.md`)
-- A snapshot format for a catalog, and extractors for DuckDB, Postgres and Snowflake.
+- A snapshot format for a catalog, and readers for DuckDB, Postgres and Snowflake. The reader is one standard-library file that also runs without this project, so the person with database access needs only that file and a driver.
 - An importer with fixed rules: table to entity, column to attribute, foreign key to `references`, pure join table to a many-to-many relation, Postgres `INHERITS` to `is_a`.
 - CLI commands `ontokit sql snapshot` and `ontokit sql import`. `show_concept` (CLI and MCP) lists attribute and reference relations.
 

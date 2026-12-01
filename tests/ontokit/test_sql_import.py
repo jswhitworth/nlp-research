@@ -303,10 +303,10 @@ def test_cli_errors_are_messages(tmp_path):
              (["sql", "snapshot", "--engine", "duckdb", "--path", str(tmp_path / "no.duckdb"), "-o", "x.json"], "no DuckDB file"),
              (["sql", "snapshot", "--engine", "duckdb", "--path", "x", "--database", "D", "-o", "x.json"], "applies to Snowflake"),
              (["sql", "snapshot", "--engine", "postgres", "--dsn-env", "ONTOKIT_NO_SUCH_VAR", "-o", "x.json"],
-              "ONTOKIT_NO_SUCH_VAR is not set" if importlib.util.find_spec("psycopg") else "postgres extra"),
+              "ONTOKIT_NO_SUCH_VAR is not set" if importlib.util.find_spec("psycopg") else "Postgres needs its driver"),
              (["sql", "import", str(tmp_path / "missing.json")], "FileNotFoundError")]
     if not importlib.util.find_spec("snowflake"):
-        cases.append((["sql", "snapshot", "--engine", "snowflake", "-o", "x.json"], "snowflake extra"))
+        cases.append((["sql", "snapshot", "--engine", "snowflake", "-o", "x.json"], "Snowflake needs its driver"))
     for args, message in cases:
         result = run(app, args)
         assert result.exit_code == 1 and message in result.output, (args, result.output)

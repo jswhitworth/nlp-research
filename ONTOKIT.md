@@ -99,7 +99,22 @@ database pass `--schema` (exact case, repeatable): Snowflake refuses `INFORMATIO
 queries that are not selective enough, and long `SHOW` output may be cut short.
 `--dry-run` prints every statement the snapshot would send, without connecting.
 
-To ask someone else to take a Snowflake snapshot for you, send them
+**Taking a snapshot without this project.** The reader is one file,
+`src/ontokit/ir/io/sql/catalog_reader.py`, which uses only the standard library and runs
+on its own with Python 3.9 or later. Whoever has database access needs that file and
+their engine's driver, nothing else:
+
+```bash
+python3 catalog_reader.py --engine snowflake --database ANALYTICS --schema PUBLIC --dry-run
+uv run --no-project --with snowflake-connector-python==5.2.0 catalog_reader.py --engine snowflake \
+    --connection analytics --database ANALYTICS --schema PUBLIC -o analytics.json
+uv run --no-project --with "psycopg[binary]==3.3.9" catalog_reader.py --engine postgres \
+    --dsn-env SHOP_DSN --schema public -o shop.json
+```
+
+The Snowflake connector alone is 7 packages and psycopg 3; the full project with the
+Snowflake extra is about 80. `ontokit sql snapshot` runs the same code and validates the
+result. To ask someone else for a Snowflake snapshot, send them
 [`SNOWFLAKE-SNAPSHOT.md`](SNOWFLAKE-SNAPSHOT.md): it is written for an administrator who
 has not seen this project.
 
@@ -132,7 +147,9 @@ Things to know before trusting a seeded graph:
   gives a thin graph, and the report is how to tell.
 - **Importing replaces the graph.** A catalog changes, so the graph is rebuilt from each
   snapshot. Concept and relation ids derive from names and survive a new snapshot.
-- **What was run where.** DuckDB: in the tests. Postgres: against a local PostgreSQL 14
+- **What was run where.** The standalone file: in the tests, from a copy in an empty
+  folder with this project blocked, and by hand on Python 3.9 and 3.11 to 3.14. DuckDB:
+  in the tests. Postgres: against a local PostgreSQL 14
   (`tests/ontokit/test_sql_postgres.py`, which starts a throwaway server and is skipped
   where it cannot); the `NOT ENFORCED` path of newer servers has not been run. Snowflake:
   **never run against a live account**, only against canned rows. Snowflake documents no

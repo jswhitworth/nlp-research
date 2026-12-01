@@ -1,7 +1,9 @@
 """A database catalog as plain data: the only input the SQL importer reads.
 
-An extractor (`extract.py`) writes a `SchemaSnapshot`; the importer (`importer.py`) turns
-it into a concept graph. Keeping the two apart means that
+A reader (`catalog_reader.py`, wrapped by `extract.py`) writes a snapshot; the importer
+(`importer.py`) turns it into a concept graph. This module is the snapshot's schema: the
+reader produces plain data so that it can run without this project, and the data is
+validated here when it is loaded. Keeping the two apart means that
 
 - importing needs no database access and no credentials, so a graph can be rebuilt from
   the snapshot file alone (plan §2 principle 10);
@@ -24,13 +26,13 @@ relational schemas (plan §9).
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import AwareDatetime, Field, model_validator
 
 from ...schema import Record, canonical_json, sha256_hex
+from .catalog_reader import classify_type
 
 FORMAT_VERSION = 1
 
@@ -38,40 +40,6 @@ Engine = Literal["postgres", "snowflake", "duckdb"]
 TableKind = Literal["table", "view"]
 TypeClass = Literal["boolean", "number", "date", "timestamp", "time", "interval", "text",
                     "enum", "json", "binary", "uuid", "array", "spatial", "other"]
-
-_TYPE_WORDS: dict[str, TypeClass] = {
-    **dict.fromkeys(("boolean", "bool"), "boolean"),
-    **dict.fromkeys(("smallint", "integer", "int", "int2", "int4", "int8", "bigint", "tinyint",
-                     "byteint", "hugeint", "uhugeint", "utinyint", "usmallint", "uinteger",
-                     "ubigint", "numeric", "decimal", "number", "real", "float", "float4",
-                     "float8", "double", "money", "smallserial", "serial", "bigserial"), "number"),
-    "date": "date",
-    **dict.fromkeys(("time", "timetz"), "time"),
-    "interval": "interval",
-    **dict.fromkeys(("character", "varchar", "char", "nvarchar", "nchar", "text", "string",
-                     "bpchar", "citext", "name"), "text"),
-    **dict.fromkeys(("json", "jsonb", "variant", "object", "map", "struct"), "json"),
-    **dict.fromkeys(("bytea", "binary", "varbinary", "blob"), "binary"),
-    "uuid": "uuid",
-    **dict.fromkeys(("array", "list"), "array"),
-    **dict.fromkeys(("geography", "geometry", "point", "polygon", "line", "lseg", "box", "path",
-                     "circle"), "spatial"),
-}
-
-
-def classify_type(data_type: str) -> TypeClass:
-    """Coarse class of an engine's type name, e.g. `numeric(10,2)`, `TIMESTAMP_NTZ`,
-    `character varying(255)`, `integer[]`. Unknown names are `other`."""
-    t = data_type.strip().lower()
-    if t.endswith("]"):
-        return "array"
-    word = re.split(r"[\s(]", t, maxsplit=1)[0]
-    if word.startswith(("timestamp", "datetime")):
-        return "timestamp"
-    if word == "enum":
-        return "enum"
-    return _TYPE_WORDS.get(word, "other")
-
 
 class Column(Record):
     name: str = Field(min_length=1)

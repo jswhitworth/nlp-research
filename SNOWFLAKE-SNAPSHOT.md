@@ -1,8 +1,9 @@
 # Taking a catalog snapshot of a Snowflake database
 
 This guide is for a Snowflake administrator who has been asked to run this tool and has
-not seen the project before. It takes about fifteen minutes. The result is one JSON file,
-which you review and send back to the person who asked.
+not seen the project before. It takes about fifteen minutes. You need one Python file and
+Snowflake's own Python connector. The result is one JSON file, which you review and send
+back to the person who asked.
 
 ## What you are being asked for
 
@@ -17,8 +18,8 @@ map of the business concepts in the database and how they relate.
   odd.
 - It only reads. Every statement it sends is listed below, and `--dry-run` prints them
   for your exact settings before anything connects.
-- If you would rather not install anything, you can stop after the dry run and tell the
-  requester. The statements are plain SQL and can be reviewed on their own.
+- The whole tool is one file of about 700 lines that uses only Python's standard
+  library, so it can be read before it is run. The dry run needs no install at all.
 
 ## What it reads, and what it does not
 
@@ -58,33 +59,28 @@ sensitive could appear. Step 5 shows how to check them.
   without an error. An existing read-only role is the natural choice.
 - **A warehouse.** Snowflake requires a running warehouse for `INFORMATION_SCHEMA`
   queries. The smallest size is enough. The `SHOW` commands need none.
-- **On your machine:** `git`, and [`uv`](https://docs.astral.sh/uv/) (a Python package
-  manager; `brew install uv` on macOS). `uv` fetches Python 3.11 or 3.12 itself if you
-  lack it. The tool has only been run on macOS.
+- **On your machine:** Python 3.9 or later, and Snowflake's Python connector. Step 3
+  gives two ways to get the connector. The tool has only been run on macOS.
 
 ## Steps
 
-### 1. Get the tool
+### 1. Get the file
 
 ```bash
-git clone https://github.com/jswhitworth/nlp-research.git
-cd nlp-research
-uv sync --extra snowflake
+mkdir catalog-snapshot && cd catalog-snapshot
+curl -fsSLO https://raw.githubusercontent.com/jswhitworth/nlp-research/main/src/ontokit/ir/io/sql/catalog_reader.py
 ```
 
-This installs about 80 Python packages, including Snowflake's own
-`snowflake-connector-python` 5.2.0, into a `.venv` folder inside `nlp-research`. Nothing
-is installed outside that folder. The repository holds more than this tool; you only need
-the one command below.
+That is the whole tool. It is not installed anywhere; it runs from this folder.
 
 ### 2. See what it will send
 
 ```bash
-uv run ontokit sql snapshot --engine snowflake --database ANALYTICS --schema PUBLIC --dry-run
+python3 catalog_reader.py --engine snowflake --database ANALYTICS --schema PUBLIC --dry-run
 ```
 
-Use your own database and schema names. This connects to nothing and prints the
-statements. They should match the list above with your names in place.
+Use your own database and schema names. This needs no connector and connects to nothing.
+It prints the statements, which should match the list above with your names in place.
 
 - Give schema names in their **exact stored case**, usually upper case. Repeat `--schema`
   for several schemas.
@@ -112,15 +108,32 @@ connector's `connect()` function, so password or key-pair settings go in the sam
 
 ### 4. Take the snapshot
 
+The connector is the only thing to install. Pick one way:
+
+**With [`uv`](https://docs.astral.sh/uv/)** (`brew install uv` on macOS). This fetches
+the connector and its six dependencies into uv's cache for this one run and changes
+nothing in your Python:
+
 ```bash
-uv run ontokit sql snapshot --engine snowflake --connection catalog_read \
-    --database ANALYTICS --schema PUBLIC -o data/ontokit/snapshots/analytics.json
+uv run --no-project --with snowflake-connector-python==5.2.0 catalog_reader.py \
+    --engine snowflake --connection catalog_read \
+    --database ANALYTICS --schema PUBLIC -o analytics.json
 ```
+
+**With a Python that already has `snowflake-connector-python`:**
+
+```bash
+python3 catalog_reader.py --engine snowflake --connection catalog_read \
+    --database ANALYTICS --schema PUBLIC -o analytics.json
+```
+
+Both routes were checked only as far as opening a connection: the first with connector
+5.2.0 on Python 3.11 to 3.14, the second with connector 4.5.0 on Python 3.9.
 
 It prints one summary line and then any notes:
 
 ```
-data/ontokit/snapshots/analytics.json: snowflake ANALYTICS: 212 tables (40 with a primary key), 18 views, 12 foreign keys (0 enforced)  [3f9a1c2b7d10]
+analytics.json: snowflake ANALYTICS: 212 tables (40 with a primary key), 18 views, 12 foreign keys (0 enforced)
   note: ...
 ```
 
@@ -135,7 +148,7 @@ data/ontokit/snapshots/analytics.json: snowflake ANALYTICS: 212 tables (40 with 
 It is indented JSON, one entry per table. To read every comment it captured:
 
 ```bash
-grep -n '"comment": "' data/ontokit/snapshots/analytics.json
+grep -n '"comment": "' analytics.json
 ```
 
 If a table or comment should not be shared, delete that table's entry from the file, or
@@ -149,15 +162,14 @@ documentation:
 1. the snapshot file;
 2. the terminal output of step 4, including any notes.
 
-Do not commit the file. The repository is public; `data/` is ignored by git so that a
-snapshot saved there cannot be committed by accident.
-
-To remove everything afterwards, delete the `nlp-research` folder.
+To remove everything afterwards, delete the `catalog-snapshot` folder (and run
+`uv cache clean` if you used uv and want its cache emptied).
 
 ## If something goes wrong
 
 | You see | What it means |
 |---|---|
+| `Snowflake needs its driver` | The connector is not installed for the Python you ran. Use one of the two commands in step 4. |
 | `could not open the connection named ...` | The name is not in `connections.toml`, or the file is somewhere the connector does not look. The message includes the connector's own error. |
 | An error about the permissions of `connections.toml` | The connector may refuse a file others can read. `chmod 600` it. |
 | `Information schema query returned too much data` | Snowflake's own limit. Pass fewer schemas per run and take several snapshots. |
@@ -170,8 +182,8 @@ To remove everything afterwards, delete the `nlp-research` folder.
 
 ## What happens to the file
 
-The requester runs a second command on their own machine, which needs no database
-access:
+The requester runs a second command on their own machine, in the full project, which
+needs no database access:
 
 ```bash
 uv run ontokit sql import analytics.json
@@ -190,6 +202,9 @@ and you are the person who knows them:
   that is worth a sentence in your reply.
 
 ## For the requester: using what comes back
+
+Save the file under `data/` in your clone of the project. That folder is ignored by git,
+and the repository is public, so a snapshot must never be committed.
 
 ```bash
 uv run ontokit sql import data/ontokit/snapshots/analytics.json          # build the graph; prints the report

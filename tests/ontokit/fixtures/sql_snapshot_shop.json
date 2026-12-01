@@ -3,7 +3,7 @@
  "engine": "duckdb",
  "database": "memory",
  "captured_at": "2026-12-01T12:00:00Z",
- "extractor": "ontokit 0.1.0",
+ "extractor": "ontokit-catalog-reader 1",
  "notes": [],
  "tables": [
   {
