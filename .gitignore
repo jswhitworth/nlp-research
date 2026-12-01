@@ -1,0 +1,7 @@
+# Downloaded and derived resources (see resources/manifest.csv + `research-etl-kit fetch`)
+data/
+*.pdf
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
