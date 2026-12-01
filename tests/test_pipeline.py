@@ -11,7 +11,7 @@ from research_etl_kit.normalize import garbled_ratio, quality, split_sections
 
 def test_manifest_loads_with_unique_ids():
     entries = load()
-    assert len(entries) == 39
+    assert len(entries) == 40
     assert len({e.id for e in entries}) == len(entries)
     assert all(e.source_id for e in entries if e.source_type == "arxiv")
 
