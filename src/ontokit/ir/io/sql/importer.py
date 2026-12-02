@@ -54,6 +54,10 @@ Snowflake copy of it, which does not declare them or does not enforce them.
   so a reader can see that a key is enforced in Postgres and only declared, or absent, in
   Snowflake. A key enforced at the source says nothing certain about a copy, which can
   lag or be filtered.
+- A relation also records how to join it in each catalog (`Relation.joins`): the tables
+  and columns as that catalog spells them. A catalog that does not declare the key gets a
+  join only if its matched tables have the columns; otherwise the relation is counted
+  under `relations_missing_columns`.
 - Snapshots are taken in order: the first that has a table or column names its concept,
   so list the most authoritative catalog first. Ids are the ones a single import of that
   catalog would give.
@@ -67,8 +71,8 @@ from collections.abc import Mapping, Sequence
 
 from ...graph import ConceptGraph
 from ...schema import (Concept, ConceptType, Dataset, DirectionType, Evidence, EvidenceLevel,
-                       ExternalId, HierarchyNodeType, Label, ManifoldType, PolytopeType, Relation,
-                       UntypedType, make_id)
+                       ExternalId, HierarchyNodeType, JoinStep, Label, ManifoldType, PhysicalColumn,
+                       PhysicalJoin, PolytopeType, Relation, UntypedType, make_id)
 from .snapshot import Column, ForeignKey, SchemaSnapshot, Table
 
 SOURCE = "sql-catalog"
@@ -113,7 +117,7 @@ def attribute_type(column: Column, *, identifier: bool) -> ConceptType:
     if kind == "boolean":
         return DirectionType()
     if kind == "enum":
-        return PolytopeType()
+        return PolytopeType(categories=column.enum_values)
     if kind == "time":
         return ManifoldType(metric="circular", intrinsic_dim=1)
     if kind in ("date", "timestamp", "interval") or (kind == "number" and not identifier):
@@ -354,6 +358,11 @@ def import_snapshots(snapshots: Sequence[SchemaSnapshot], *, graph_name: str | N
             labels, aliases = labels_and_aliases(
                 [(sj, c.name, f"{snapshots[sj].database}.{_qualified(mj.ref)}.{c.name}") for sj, mj, c in found])
             typed = (attribute_type(c, identifier=name in single_keys) for _, _, c in found)
+            stored: dict[str, PhysicalColumn] = {}
+            for sj, mj, c in found:
+                stored.setdefault(sources[sj], PhysicalColumn(
+                    catalog=sources[sj], table=_qualified(mj.ref), column=c.name,
+                    data_type=c.data_type, nullable=c.nullable))
             graph.add(
                 Concept(id=col_id, labels=labels, aliases=aliases,
                         type=next((t_ for t_ in typed if t_.kind != "untyped"), UntypedType()),
@@ -363,7 +372,8 @@ def import_snapshots(snapshots: Sequence[SchemaSnapshot], *, graph_name: str | N
                                     "has_attribute", *m.ref, col.name),
                          kind="has_attribute", sources=[cid(key)], target=col_id,
                          cardinality="one_to_one" if name in single_keys else "many_to_one",
-                         optional=col.nullable, source=f"{SOURCE}:{snapshots[si].engine}"))
+                         optional=col.nullable, columns=sorted(stored.values(), key=lambda c: c.catalog),
+                         source=f"{SOURCE}:{snapshots[si].engine}"))
             n_attributes += 1
 
     # ---- relations: created by the first catalog that declares them, evidenced by each
@@ -408,63 +418,155 @@ def import_snapshots(snapshots: Sequence[SchemaSnapshot], *, graph_name: str | N
                         claim=f"{_qualified(m.ref)} inherits from {p.schema_name}.{p.name}")
                 record(relation, si, key, parent, True)
 
-    # foreign keys
-    references: dict[tuple, Relation] = {}
-    candidates: list[list[str]] = []
+    # How a relation is joined in each catalog. A catalog that declares the key gives its
+    # own columns; a catalog that only has the matched tables is checked for the columns.
+    def member_in(key: Key, si: int) -> Table | None:
+        return next((m for sj, m in members[key] if sj == si), None)
+
+    def spelled(table: Table | None, wanted: Sequence[str]) -> list[str] | None:
+        """`wanted` as `table` spells them, ignoring case; None if it lacks one."""
+        if table is None:
+            return None
+        by_fold: dict[str, list[str]] = defaultdict(list)
+        for c in table.columns:
+            by_fold[c.name.casefold()].append(c.name)
+        out = []
+        for name in wanted:
+            found = by_fold.get(name.casefold(), [])
+            if name in found:
+                out.append(name)
+            elif len(found) == 1:
+                out.append(found[0])
+            else:
+                return None
+        return out
+
+    missing_columns: Counter = Counter()
+
+    def joins_for(declared: dict[str, list[JoinStep]], source: Key, target: Key, via: Key | None,
+                  build) -> list[PhysicalJoin]:
+        """`declared` joins by catalog, plus one for every other catalog that has the
+        tables and columns. `build(si)` returns that catalog's steps, or None."""
+        joins = {catalog: PhysicalJoin(catalog=catalog, steps=steps, declared=True)
+                 for catalog, steps in declared.items()}
+        for si in range(len(snapshots)):
+            needed = [k for k in (source, target, via) if k is not None]
+            if sources[si] in joins or not all(member_in(k, si) for k in needed):
+                continue
+            steps = build(si)
+            if steps is None:
+                missing_columns[si] += 1
+            else:
+                joins[sources[si]] = PhysicalJoin(catalog=sources[si], steps=steps, declared=False)
+        return [joins[c] for c in sorted(joins)]
+
+    # foreign keys: gather every catalog's declaration of each, then build the relation
+    declarations: dict[tuple, list[tuple[int, Table, ForeignKey]]] = {}
     for key in entities:
         for si, m in members[key]:
-            snap = snapshots[si]
             for fk, target in resolved[(si, m.ref)]:
                 cols = frozenset(c.casefold() for c in fk.columns)
                 identity = (key, target, cols or ("named", (fk.name or "").casefold()))
-                first = identity not in references
-                if first:
-                    references[identity] = Relation(
-                        id=make_id("relation", SOURCE, snap.engine, snap.database, "references", *m.ref,
-                                   fk.ref_schema, fk.ref_table, fk.columns or fk.name),
-                        kind="references", sources=[cid(key)], target=cid(target),
-                        predicate=",".join(fk.columns) or fk.name,
-                        cardinality=None if not cols else (
-                            "one_to_one" if cols in keys_of[key] else "many_to_one"),
-                        optional=any(m.column(c).nullable for c in fk.columns) if cols else None,
-                        source=f"{SOURCE}:{snap.engine}")
-                relation = references[identity]
-                claim = (f"{_qualified(m.ref)}({','.join(fk.columns)}) references "
-                         f"{fk.ref_schema}.{fk.ref_table}({','.join(fk.ref_columns)})" if cols else
-                         f"{_qualified(m.ref)} references {fk.ref_schema}.{fk.ref_table} "
-                         f"(constraint {fk.name})")
-                declare(relation, si, test="declared_foreign_key", claim=claim, enforced=fk.enforced,
-                        rely=fk.rely)
-                record(relation, si, key, target, fk.enforced)
-                if first and cols and cols == primary_of[key] and target != key:
-                    candidates.append([name_of(key), name_of(target)])
-                    child, parent = cid(key), cid(target)
-                    if shared_pk_is_a and parent not in is_a.get(child, ()) and not reaches(parent, child):
-                        is_a.setdefault(child, set()).add(parent)
-                        guess = Relation(
-                            id=make_id("relation", SOURCE, snap.engine, snap.database, SHARED_PK_SOURCE,
-                                       *m.ref, fk.ref_schema, fk.ref_table),
-                            kind="is_a", sources=[child], target=parent,
-                            source=f"{SOURCE}:{snap.engine}:{SHARED_PK_SOURCE}")
-                        declare(guess, si, test="shared_primary_key", enforced=fk.enforced, rely=fk.rely,
-                                claim=f"{_qualified(m.ref)} shares its primary key with "
-                                      f"{fk.ref_schema}.{fk.ref_table}; read as subtyping by request, "
-                                      "which the catalog does not establish")
-                        record(guess, si, key, target, fk.enforced)
+                declarations.setdefault(identity, []).append((si, m, fk))
 
-    # pure join tables
+    candidates: list[list[str]] = []
+    for (key, target, _), declared in declarations.items():
+        si0, m0, fk0 = declared[0]
+        snap = snapshots[si0]
+        cols = frozenset(c.casefold() for c in fk0.columns)
+
+        def one_step(si: int, key=key, target=target, fk0=fk0) -> list[JoinStep] | None:
+            source_table, target_table = member_in(key, si), member_in(target, si)
+            left, right = spelled(source_table, fk0.columns), spelled(target_table, fk0.ref_columns)
+            if not left or not right:
+                return None
+            return [JoinStep(left_table=_qualified(source_table.ref), left_columns=left,
+                             right_table=_qualified(target_table.ref), right_columns=right)]
+
+        own: dict[str, list[JoinStep]] = {}
+        for si, m, fk in declared:
+            if fk.columns:
+                own.setdefault(sources[si], [JoinStep(
+                    left_table=_qualified(m.ref), left_columns=fk.columns,
+                    right_table=f"{fk.ref_schema}.{fk.ref_table}", right_columns=fk.ref_columns)])
+        relation = Relation(
+            id=make_id("relation", SOURCE, snap.engine, snap.database, "references", *m0.ref,
+                       fk0.ref_schema, fk0.ref_table, fk0.columns or fk0.name),
+            kind="references", sources=[cid(key)], target=cid(target),
+            predicate=",".join(fk0.columns) or fk0.name,
+            cardinality=None if not cols else ("one_to_one" if cols in keys_of[key] else "many_to_one"),
+            optional=any(m0.column(c).nullable for c in fk0.columns) if cols else None,
+            joins=joins_for(own, key, target, None, one_step) if cols else [],
+            source=f"{SOURCE}:{snap.engine}")
+        for si, m, fk in declared:
+            claim = (f"{_qualified(m.ref)}({','.join(fk.columns)}) references "
+                     f"{fk.ref_schema}.{fk.ref_table}({','.join(fk.ref_columns)})" if fk.columns else
+                     f"{_qualified(m.ref)} references {fk.ref_schema}.{fk.ref_table} "
+                     f"(constraint {fk.name})")
+            declare(relation, si, test="declared_foreign_key", claim=claim, enforced=fk.enforced,
+                    rely=fk.rely)
+            record(relation, si, key, target, fk.enforced)
+        if cols and cols == primary_of[key] and target != key:
+            candidates.append([name_of(key), name_of(target)])
+            child, parent = cid(key), cid(target)
+            if shared_pk_is_a and parent not in is_a.get(child, ()) and not reaches(parent, child):
+                is_a.setdefault(child, set()).add(parent)
+                guess = Relation(
+                    id=make_id("relation", SOURCE, snap.engine, snap.database, SHARED_PK_SOURCE,
+                               *m0.ref, fk0.ref_schema, fk0.ref_table),
+                    kind="is_a", sources=[child], target=parent,
+                    source=f"{SOURCE}:{snap.engine}:{SHARED_PK_SOURCE}")
+                declare(guess, si0, test="shared_primary_key", enforced=fk0.enforced, rely=fk0.rely,
+                        claim=f"{_qualified(m0.ref)} shares its primary key with "
+                              f"{fk0.ref_schema}.{fk0.ref_table}; read as subtyping by request, "
+                              "which the catalog does not establish")
+                record(guess, si0, key, target, fk0.enforced)
+
+    # pure join tables: two steps, through the join table
     for key, (si0, t0) in junctions.items():
         (fk_a, left), (fk_b, right) = sorted(
             resolved[(si0, t0.ref)], key=lambda p: min(t0.column(c).position for c in p[0].columns))
         snap = snapshots[si0]
+
+        def declared_pair(si: int, m: Table, left=left, right=right):
+            """This catalog's two keys, ordered left then right; None if it lacks them."""
+            pair = sorted(resolved[(si, m.ref)], key=lambda p: min(m.column(c).position for c in p[0].columns))
+            if len(pair) != 2 or any(not fk.columns for fk, _ in pair):
+                return None
+            if [t for _, t in pair] == [right, left] and left != right:
+                pair.reverse()
+            return (pair[0][0], pair[1][0]) if [t for _, t in pair] == [left, right] else None
+
+        def two_steps(si: int, key=key, left=left, right=right, fk_a=fk_a, fk_b=fk_b) -> list[JoinStep] | None:
+            link, a, b = member_in(key, si), member_in(left, si), member_in(right, si)
+            names = (spelled(a, fk_a.ref_columns), spelled(link, fk_a.columns),
+                     spelled(link, fk_b.columns), spelled(b, fk_b.ref_columns))
+            if not all(names):
+                return None
+            return [JoinStep(left_table=_qualified(a.ref), left_columns=names[0],
+                             right_table=_qualified(link.ref), right_columns=names[1]),
+                    JoinStep(left_table=_qualified(link.ref), left_columns=names[2],
+                             right_table=_qualified(b.ref), right_columns=names[3])]
+
+        own = {}
+        for si, m in members[key]:
+            pair = declared_pair(si, m)
+            if pair:
+                a, b = pair
+                own.setdefault(sources[si], [
+                    JoinStep(left_table=f"{a.ref_schema}.{a.ref_table}", left_columns=a.ref_columns,
+                             right_table=_qualified(m.ref), right_columns=a.columns),
+                    JoinStep(left_table=_qualified(m.ref), left_columns=b.columns,
+                             right_table=f"{b.ref_schema}.{b.ref_table}", right_columns=b.ref_columns)])
         relation = Relation(id=make_id("relation", SOURCE, snap.engine, snap.database, "junction", *t0.ref),
                             kind="references", sources=[cid(left)], target=cid(right), predicate=t0.name,
-                            cardinality="many_to_many", optional=True, source=f"{SOURCE}:{snap.engine}")
+                            cardinality="many_to_many", optional=True,
+                            joins=joins_for(own, left, right, key, two_steps), source=f"{SOURCE}:{snap.engine}")
         for si, m in members[key]:
-            pair = resolved[(si, m.ref)]
-            if len(pair) != 2 or {target for _, target in pair} != {left, right}:
+            pair = declared_pair(si, m)
+            if not pair:
                 continue  # this catalog does not declare both sides
-            (a, _), (b, _) = pair
+            a, b = pair
             both = a.enforced and b.enforced
             declare(relation, si, test="declared_junction_table", enforced=both,
                     rely=None if a.rely is None and b.rely is None else bool(a.rely and b.rely),
@@ -504,11 +606,13 @@ def import_snapshots(snapshots: Sequence[SchemaSnapshot], *, graph_name: str | N
                                  for si, tables in unmatched.items()},
             "ambiguous_names": sorted(ambiguous),
             "relations_agreed": sum(len(v) > 1 for v in declared_by.values()),
-            # Relations between two tables a catalog has, which it does not itself declare.
+            # Relations a catalog does not declare but can join: its tables have the columns.
             "relations_gained": {
-                sources[si]: sum(1 for rid, by in declared_by.items() if si not in by
-                                 and si in in_catalog[ends[rid][0]] and si in in_catalog[ends[rid][1]])
+                sources[si]: sum(1 for r in graph.relations.values()
+                                 if any(j.catalog == sources[si] and not j.declared for j in r.joins))
                 for si in range(len(snapshots))},
+            # Relations between a catalog's tables whose key columns it does not have.
+            "relations_missing_columns": {sources[si]: missing_columns[si] for si in range(len(snapshots))},
             "suggestions": _suggestions(snapshots, names, unmatched),
         }
     return graph, report

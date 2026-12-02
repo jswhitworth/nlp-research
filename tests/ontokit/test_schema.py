@@ -155,7 +155,39 @@ def test_domain_relations_and_untyped_concepts():
         with pytest.raises(ValidationError, match=message):
             Relation(id=rid, source="x", **kw)
     untyped = Concept(id=C1, type={"kind": "untyped"}, source="x")
-    assert untyped.type.kind == "untyped" and SCHEMA_VERSION == "0.2.0"
+    assert untyped.type.kind == "untyped"
+
+
+def test_physical_joins_and_categories():
+    """Schema 0.3.0: how a relation is joined in a catalog, and an enum's values."""
+    assert SCHEMA_VERSION == "0.3.0"
+    rid = make_id("relation", 3)
+    step = dict(left_table="public.orders", left_columns=["customer_id"],
+                right_table="public.customers", right_columns=["id"])
+    join = dict(catalog="postgres:shop", steps=[step], declared=True)
+    ref = Relation(id=rid, kind="references", sources=[C1], target=C2, predicate="customer_id",
+                   joins=[join, {**join, "catalog": "snowflake:ANALYTICS", "declared": False}], source="x")
+    assert ref.joins[0].steps[0].right_columns == ["id"] and not ref.joins[1].declared
+    cases = [
+        (dict(kind="is_a", sources=[C1], target=C2, joins=[join]), "joins apply only"),
+        (dict(kind="references", sources=[C1], target=C2, predicate="p", joins=[join, join]), "one join per catalog"),
+        (dict(kind="references", sources=[C1], target=C2, predicate="p",
+              joins=[{**join, "steps": [{**step, "right_columns": ["a", "b"]}]}]), "as many right_columns"),
+        (dict(kind="references", sources=[C1], target=C2, predicate="p", joins=[{**join, "steps": []}]), "at least 1"),
+        (dict(kind="references", sources=[C1], target=C2, predicate="p", joins=[{**join, "catalog": "shop"}]), "pattern"),
+    ]
+    for kw, message in cases:
+        with pytest.raises(ValidationError, match=message):
+            Relation(id=rid, source="x", **kw)
+    column = dict(catalog="postgres:shop", table="public.orders", column="status", data_type="order_status", nullable=False)
+    attr = Relation(id=rid, kind="has_attribute", sources=[C1], target=C2, columns=[column], source="x")
+    assert attr.columns[0].data_type == "order_status"
+    for kw, message in ((dict(kind="references", sources=[C1], target=C2, predicate="p", columns=[column]), "columns apply only"),
+                        (dict(kind="has_attribute", sources=[C1], target=C2, columns=[column, column]), "one column per catalog")):
+        with pytest.raises(ValidationError, match=message):
+            Relation(id=rid, source="x", **kw)
+    status = Concept(id=C1, type={"kind": "polytope", "categories": ["pending", "shipped"]}, source="x")
+    assert status.type.categories == ["pending", "shipped"]
 
 
 # ----------------------------------------------------------------------- evidence

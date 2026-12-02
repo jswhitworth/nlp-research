@@ -746,6 +746,15 @@ Everything in this section is our design (*speculative*). No paper in the corpus
 - A relation gets one evidence record per catalog that declares it. This is the first place two sources speak about one claim, and so the first data for the domain evidence ladder below: "declared", "enforced at the source" and "declared by more than one catalog" are now distinguishable, though still all recorded at L0.
 - A key enforced at the source is not a tested fact about the copy, which can lag or be filtered. Slice 2 is where that gets tested.
 
+**Context for LLM sessions (added the same day)**
+- The purpose of the seed is to improve what a model knows in a session about the organisation's data. `ontokit context` renders a graph as a data map cut to a token budget, and serves four lookups over MCP (`data_map`, `find`, `describe`, `join_path`) from a server separate from the research one.
+- The map and the tools use one catalog's names (the one the session queries) and label every join with who enforces it.
+- This needed schema 0.3.0. The first slice kept a foreign key's own columns and dropped the columns it points at, and kept no data types, so a join could not be written from the graph. A `references` relation now records its join in each catalog (`joins`), a `has_attribute` relation its column and data type in each (`columns`), and a polytope type its category names.
+- A relation counts as gained by a catalog only if that catalog's tables have the key's columns. Before this it was counted whenever both tables existed, which overstated the gain.
+- Guidance to the model is in the tool descriptions. The MCP documentation says tools are model-controlled; it does not say that a server's `instructions` reach the model.
+- **Not measured.** Whether this improves a model's answers is untested. The corpus supports it by analogy only (word-to-world-models#48; open-world-cognition#4). A test set of real questions, answered with and without the context, is the next step and needs two things from the owner: the questions, and a decision on sending table names to an API to run it.
+- It teaches structure, not meaning. Definitions come only from catalog comments. Slice 3 and the document sources are where terminology comes from.
+
 **Next slices**
 - **Slice 2, profiling (opt-in, aggregates only).** Infer undeclared foreign keys from inclusion of values; find subtypes from discriminator columns and from null patterns in wide tables; find shared-column parents with formal concept analysis (lattice-representation#5). Evaluation needs no hand labels: hide the declared foreign keys, infer them back, and score against random column pairs of the same type. This is where Snowflake's unenforced keys can be tested against the data.
 - **Slice 3, labels (opt-in).** An LLM expands cryptic names into labels, flagged `llm_generated`. It sends schema names to an API, so it must stay opt-in.

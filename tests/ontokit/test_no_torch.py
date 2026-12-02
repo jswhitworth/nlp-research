@@ -4,7 +4,8 @@ import subprocess
 import sys
 
 CORE = ["ontokit", "ontokit.ir", "ontokit.ir.store", "ontokit.ir.io.wordnet", "ontokit.ir.io.jsonld",
-        "ontokit.ir.io.sql", "ontokit.ir.io.sql.connect",
+        "ontokit.ir.io.sql", "ontokit.ir.io.sql.connect", "ontokit.datacontext",
+        "ontokit.data_mcp_server",
         "ontokit.geometry.decodability", "ontokit.geometry.controls", "ontokit.bench.registry",
         "ontokit.bench.runner", "ontokit.api", "ontokit.cli", "ontokit.mcp_server",
         "ontokit.models", "ontokit.models.devices"]
