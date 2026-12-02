@@ -35,7 +35,7 @@ from typing import Annotated, Any, ClassVar, Literal, Union
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "0.2.0"
+SCHEMA_VERSION = "0.3.0"
 
 # --------------------------------------------------------------------------- ids
 
@@ -155,6 +155,8 @@ class PolytopeType(Record):
 
     kind: Literal["polytope"] = "polytope"
     simplex: bool | None = None
+    #: The category names, when a source declares them (a database enum's labels).
+    categories: list[str] | None = None
 
 
 class HierarchyNodeType(Record):
@@ -351,6 +353,45 @@ class LinearMap(Record):
     b: VectorRef | None = None
 
 
+class JoinStep(Record):
+    """One equality join between two physical tables: `left_columns` equal
+    `right_columns`, pairwise. Tables are named as `schema.table`."""
+
+    left_table: str = Field(min_length=1)
+    left_columns: list[str] = Field(min_length=1)
+    right_table: str = Field(min_length=1)
+    right_columns: list[str] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _valid(self) -> "JoinStep":
+        if len(self.left_columns) != len(self.right_columns):
+            raise ValueError("a join step needs as many right_columns as left_columns")
+        return self
+
+
+class PhysicalJoin(Record):
+    """How a `references` relation is carried in one database catalog: the tables and
+    columns to join, from the relation's source to its target. One step for a foreign
+    key, two for a join table. `declared` is True if that catalog declares the key
+    itself, False if its tables merely have the columns that another catalog's key names.
+    *Speculative*: our addition; see `ontokit.ir.io.sql`."""
+
+    catalog: str = Field(pattern=r"^[a-z0-9_]+:.+$")
+    steps: list[JoinStep] = Field(min_length=1)
+    declared: bool
+
+
+class PhysicalColumn(Record):
+    """Where an attribute is stored in one database catalog, and with what type.
+    *Speculative*: our addition; see `ontokit.ir.io.sql`."""
+
+    catalog: str = Field(pattern=r"^[a-z0-9_]+:.+$")
+    table: str = Field(min_length=1)
+    column: str = Field(min_length=1)
+    data_type: str = Field(min_length=1)
+    nullable: bool
+
+
 class Relation(Record):
     """A typed relation between concepts (plan IR-3).
 
@@ -369,7 +410,9 @@ class Relation(Record):
       reference itself (an employee's manager is an employee).
 
     For both, `cardinality` counts source instances against target instances, and
-    `optional` says whether a source instance may lack a target.
+    `optional` says whether a source instance may lack a target. `joins` says how a
+    `references` relation is carried in each database catalog that can express it, and
+    `columns` where a `has_attribute` relation's attribute is stored in each.
     """
 
     id: str
@@ -382,6 +425,8 @@ class Relation(Record):
     predicate: str | None = Field(default=None, min_length=1)
     cardinality: Cardinality | None = None
     optional: bool | None = None
+    joins: list[PhysicalJoin] = Field(default_factory=list)
+    columns: list[PhysicalColumn] = Field(default_factory=list)
     source: str = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -404,6 +449,14 @@ class Relation(Record):
             raise ValueError("predicate is required for kind 'references' and forbidden elsewhere")
         if self.kind not in _DOMAIN_KINDS and (self.cardinality is not None or self.optional is not None):
             raise ValueError("cardinality and optional apply only to 'has_attribute' and 'references'")
+        if self.joins and self.kind != "references":
+            raise ValueError("joins apply only to 'references'")
+        if len({j.catalog for j in self.joins}) != len(self.joins):
+            raise ValueError("at most one join per catalog")
+        if self.columns and self.kind != "has_attribute":
+            raise ValueError("columns apply only to 'has_attribute'")
+        if len({c.catalog for c in self.columns}) != len(self.columns):
+            raise ValueError("at most one column per catalog")
         if (self.linear_map is not None) != (self.kind == "linear_map"):
             raise ValueError("linear_map is required for kind 'linear_map' and forbidden elsewhere")
         if self.kind in ("attribution_edge", "coactivation") and self.weight is None:

@@ -1,4 +1,4 @@
-"""Command line: ontokit doctor | graphs | concepts | wordnet | sql | export | cache | bench | mcp."""
+"""Command line: ontokit doctor | graphs | concepts | wordnet | sql | context | export | cache | bench | mcp."""
 
 from __future__ import annotations
 
@@ -14,11 +14,13 @@ app = typer.Typer(no_args_is_help=True, help="Ontology toolkit grounded in model
 concepts_app = typer.Typer(no_args_is_help=True, help="List and show concepts in a stored graph.")
 wordnet_app = typer.Typer(no_args_is_help=True, help="Download WordNet and import subtrees.")
 sql_app = typer.Typer(no_args_is_help=True, help="Seed a graph from a database catalog (no row data is read).")
+context_app = typer.Typer(no_args_is_help=True, help="Give an LLM session a map of a database-seeded graph.")
 export_app = typer.Typer(no_args_is_help=True, help="Export a graph.")
 bench_app = typer.Typer(no_args_is_help=True, help="Reproduction targets.")
 app.add_typer(concepts_app, name="concepts")
 app.add_typer(wordnet_app, name="wordnet")
 app.add_typer(sql_app, name="sql")
+app.add_typer(context_app, name="context")
 app.add_typer(export_app, name="export")
 app.add_typer(bench_app, name="bench")
 
@@ -305,6 +307,99 @@ def sql_import(snapshots: Annotated[list[Path], typer.Argument(help="Snapshot fi
         typer.echo(f"  views skipped: {r['views_skipped']} (--include-views)")
     for note in r["notes"]:
         typer.echo(f"  note: {note}")
+
+
+# ------------------------------------------------------------------------ context
+
+Prefer = Annotated[Optional[str], typer.Option(help="Catalog whose table and column names to show, e.g. snowflake or snowflake:ANALYTICS (default: the one with the most tables)")]
+Budget = Annotated[int, typer.Option(help="Size of the data map, in estimated tokens")]
+
+
+def _data_model(graph: str, prefer: Optional[str]):
+    from .datacontext import DataModel
+    from .ir import store
+
+    try:
+        return DataModel(store.load(graph), prefer=prefer)
+    except Exception as exc:  # noqa: BLE001
+        _fail(str(exc))
+
+
+@context_app.command("pack")
+def context_pack(graph: Graph, prefer: Prefer = None, budget: Budget = 6000,
+                 output: Annotated[Optional[Path], typer.Option("-o", "--output", help="Write the map here instead of printing it. It names your tables and columns: keep it under data/")] = None) -> None:
+    """Write the data map: a short document for the start of an LLM session, with each
+    table, its columns and how it joins. Detail is cut to fit the budget."""
+    text, info = _data_model(graph, prefer).data_map(budget)
+    if output is None:
+        return typer.echo(text, nl=False)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(text)
+    typer.echo(f"{output}: {info['tables_shown']} of {info['tables']} tables, detail: {info['detail']}, "
+               f"about {info['estimated_tokens']} tokens (budget {info['budget']}), names as in {info['prefer']}")
+
+
+@context_app.command("find")
+def context_find(query: str, graph: Graph, prefer: Prefer = None,
+                 limit: Annotated[int, typer.Option("-k", "--limit")] = 10) -> None:
+    """Search tables and columns by a word from their names, definitions or values."""
+    _echo_json(_data_model(graph, prefer).find(query, limit=limit))
+
+
+@context_app.command("describe")
+def context_describe(table: str, graph: Graph, prefer: Prefer = None) -> None:
+    """Everything recorded about one table: columns, types, values and joins."""
+    from .datacontext import DataContextError
+
+    try:
+        _echo_json(_data_model(graph, prefer).describe(table))
+    except DataContextError as exc:
+        _fail(str(exc))
+
+
+@context_app.command("join")
+def context_join(from_table: str, to_table: str, graph: Graph, prefer: Prefer = None) -> None:
+    """How to join two tables: every shortest chain of declared relations."""
+    from .datacontext import DataContextError
+
+    try:
+        _echo_json(_data_model(graph, prefer).join_path(from_table, to_table))
+    except DataContextError as exc:
+        _fail(str(exc))
+
+
+@context_app.command("serve")
+def context_serve(graph: Graph, prefer: Prefer = None, budget: Budget = 6000) -> None:
+    """Run the data-map MCP server on stdio, for one graph (see `desktop-config`)."""
+    from .data_mcp_server import main
+
+    try:
+        main(graph, prefer=prefer, budget=budget)
+    except Exception as exc:  # noqa: BLE001 - a missing graph should be a message
+        _fail(str(exc))
+
+
+@context_app.command("desktop-config")
+def context_desktop_config(graph: Graph, prefer: Prefer = None, budget: Budget = 6000,
+                           name: Annotated[str, typer.Option(help="What the server is called in Claude Desktop")] = "data-map") -> None:
+    """Print the entry to add to Claude Desktop's claude_desktop_config.json. Paths are
+    absolute, because the app does not start servers from this folder."""
+    import os
+    import shutil
+
+    from .paths import REPO_ROOT
+
+    _data_model(graph, prefer)  # refuse a graph that cannot be served
+    uv = shutil.which("uv")
+    if uv is None:
+        _fail("uv is not on PATH; install it or write the command path by hand")
+    # --no-sync: starting the server must not reinstall or remove packages in the project.
+    args = ["run", "--quiet", "--no-sync", "--directory", str(REPO_ROOT), "ontokit", "context", "serve", "--graph", graph,
+            "--budget", str(budget)] + (["--prefer", prefer] if prefer else [])
+    entry: dict = {"command": uv, "args": args}
+    if os.environ.get("ONTOKIT_DATA"):
+        entry["env"] = {"ONTOKIT_DATA": os.path.abspath(os.environ["ONTOKIT_DATA"])}
+    _echo_json({"mcpServers": {name: entry}})
 
 
 # ------------------------------------------------------------------------- export

@@ -34,6 +34,7 @@ uv run ontokit export jsonld -g wn-animal-n-01 -o animals.jsonld
 uv run ontokit sql snapshot --engine postgres -o data/ontokit/snapshots/shop.json   # catalog only; see below
 uv run ontokit sql import data/ontokit/snapshots/shop.json      # -> graph sql-postgres-<database>
 uv run ontokit sql import pg.json dw.json --strip-prefix RO_    # one graph from two catalogs of the same data
+uv run ontokit context pack -g sql-postgres-snowflake-shop      # a data map for an LLM session; see below
 uv run ontokit cache --model tiny:llama --prompts-file prompts.txt --locus resid_post:0-2 --locus attn_z:1:3
 uv run ontokit bench list --phase P1      # published numbers to reproduce
 uv run ontokit bench run                  # P0: every target reports "not implemented"
@@ -54,7 +55,7 @@ CLI or Python.
 |---|---|
 | `Concept` | An opaque id (`c_…`), a typed geometry (direction, polytope, hierarchy node, half-space attribute, manifold with a metric, agent state, or `untyped` when the source suggests none), labels, and external aliases such as `wn30:dog.n.01`. Names are annotations, not identity. |
 | `Grounding` | One concept at one **locus** (model revision, layer, head, site, token position, basis). Holds a measurement vector and an intervention vector separately. A top-level record, so a sweep of hundreds is queryable. |
-| `Relation` | `is_a`, `part_of`, `has_attribute`, `references` (a named association with a cardinality), lattice meet/join, linear map, attribution edge, co-activation, causal edge; optionally realized by groundings. |
+| `Relation` | `is_a`, `part_of`, `has_attribute`, `references` (a named association with a cardinality), lattice meet/join, linear map, attribution edge, co-activation, causal edge; optionally realized by groundings. A `references` relation records how to join it in each database catalog (`joins`), and a `has_attribute` relation where the attribute is stored and its data type (`columns`). |
 | `Evidence` | A test result about records: metric, value, n, confidence interval, null/ceiling baselines (points or sampled distributions), intervention spec, seed, dataset, scope and corpus refs. |
 | `Dataset` | Name, content hash, source, licence, and whether it is synthetic or LLM-generated. |
 | `TransferMap`, `Assertion` | *Provisional*: cross-model maps and bitemporal, agent-indexed beliefs. Nothing produces or consumes them yet, so expect changes. |
@@ -166,6 +167,9 @@ uv run ontokit sql import data/ontokit/snapshots/pg.json data/ontokit/snapshots/
 
 Things to know before trusting a seeded graph:
 
+- **Joins and types are kept.** A relation records the tables and columns to join on in
+  each catalog that has them, in that catalog's spelling. An attribute records its column
+  and data type in each catalog, and a declared enum its values.
 - **Declared is not checked.** Each `references` and `is_a` relation has an L0 evidence
   record with metric `enforced`: 1 if the engine guarantees it for every row, 0 if it is
   only declared. Snowflake does not enforce primary, unique or foreign keys on standard
@@ -194,6 +198,64 @@ Things to know before trusting a seeded graph:
   undocumented `SHOW IMPORTED KEYS` and `SHOW UNIQUE KEYS`, and if either is unavailable
   it records foreign keys between tables without their columns and says so in the
   snapshot's `notes`.
+
+## Using a seeded graph in an LLM session (`ontokit context`)
+
+A graph in a store does nothing for a model until it is put in front of one. This turns
+a database-seeded graph into two things a session can use, for one preferred catalog
+(the one the session will query):
+
+- **A data map**: a short Markdown document with every table, what it holds, its columns
+  and how it joins. It is cut to a token budget, dropping detail in steps: columns with
+  types, then column names, then joins only, then a bare list of tables.
+- **Four lookup tools**, served over MCP, for what the map leaves out:
+
+  | Tool | What it answers |
+  |---|---|
+  | `data_map` | The overview. Its description tells the model to call it first. |
+  | `find` | Which table or column a word refers to, by name, definition or allowed value |
+  | `describe` | One table in full: columns, data types, allowed values, every join with its ON conditions |
+  | `join_path` | How to join two tables: every shortest chain of declared relations, with ON conditions, which steps multiply rows, and who enforces each key |
+
+```bash
+uv run ontokit context pack -g sql-postgres-snowflake-shop --prefer snowflake -o data/ontokit/context/map.md
+uv run ontokit context join orders customers -g sql-postgres-snowflake-shop     # the lookups, from the shell
+uv run ontokit context desktop-config -g sql-postgres-snowflake-shop --prefer snowflake
+```
+
+### Claude Desktop
+
+1. Build the graph (`ontokit sql import ...`) and run `uv sync` once in this folder.
+2. Run `ontokit context desktop-config -g <graph> --prefer snowflake`. It prints an
+   `mcpServers` entry with absolute paths.
+3. In Claude Desktop open **Settings**, then **Developer**, then **Edit Config**, and add
+   the entry to `claude_desktop_config.json` (on macOS it is in
+   `~/Library/Application Support/Claude/`). Merge it into any `mcpServers` already there.
+4. Quit Claude Desktop completely and start it again. The four tools appear under the
+   server's name. If they do not, the server's errors are in
+   `~/Library/Logs/Claude/mcp-server-<name>.log`.
+
+A re-import of the same graph is picked up without restarting. If your plan has Projects,
+you can also upload the file written by `context pack` as project knowledge, so the map
+is present in every chat of that project without a tool call.
+
+Things to know:
+
+- **`--prefer` chooses whose names are shown.** With Postgres and Snowflake merged, pass
+  `--prefer snowflake` so that tables and columns are spelled as the session will query
+  them. A table that exists only in the other catalog is shown with a note.
+- **Every join says how far to trust it**: `enforced in postgres:shop`, or
+  `declared in snowflake:ANALYTICS, not enforced`. The tool descriptions ask the model
+  to say so. Nothing in the map was checked against the data.
+- **Two tables can be joined in more than one way** (`orders` to `addresses` by billing
+  or by shipping address). `join_path` returns each and says they differ.
+- **It teaches structure, not meaning.** The only definitions are the comments in the
+  catalogs, and the only allowed values are those of declared enums. A column called
+  `cust_ltv_usd` with no comment is still unexplained.
+- **The map names your tables and columns**; keep it under `data/` (git-ignored).
+- **What was run.** The server was started as a subprocess and driven over stdio with the
+  MCP client library, in the tests. It has **not** been run inside Claude Desktop, and
+  whether it improves a model's answers has not been measured.
 
 ## Storage and caching
 
@@ -249,7 +311,8 @@ It is not a finding: P0 has only run it on random tiny models and on synthetic d
   tests. On a GPU, and once batching exists, expect agreement within a tolerance instead; the
   digest still identifies the stored bytes exactly (plan §8.1).
 - There is no schema migration: a stored graph with another `schema_version` is refused.
-  The version is `0.2.0` since the database import; re-import older WordNet graphs.
+  The version is `0.3.0` (join columns, stored columns and enum values); rebuild older
+  graphs by importing again.
 - The database import reads declarations only: no row statistics, no inferred keys, no
   merging of same-named columns across tables, no enum values or check constraints as
   concepts. Catalogs are matched by exact name after the stated prefixes and schema
