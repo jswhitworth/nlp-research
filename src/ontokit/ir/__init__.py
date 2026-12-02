@@ -8,7 +8,8 @@ from .schema import (PROVISIONAL_MODELS, REQUIRED_BASELINES, SCHEMA_VERSION, Age
                      EvidenceLevel, ExternalId, Grounding, HalfSpaceAttributeType,
                      HierarchyNodeType, InterventionSpec, Label, LinearMap, Locus, ManifoldChart,
                      ManifoldType, ModelLocus, ModelRef, PolytopeType, Record, Relation, Scope,
-                     SubspaceRef, TransferMap, VectorRef, canonical_json, make_id, sha256_hex)
+                     SubspaceRef, TransferMap, UntypedType, VectorRef, canonical_json, make_id,
+                     sha256_hex)
 
 __all__ = [
     "PROVISIONAL_MODELS", "REQUIRED_BASELINES", "RULE_VERSION", "SCHEMA_VERSION",
@@ -16,7 +17,8 @@ __all__ = [
     "Dataset", "DirectionType", "Evidence", "EvidenceLevel", "ExternalId", "GraphError",
     "Grounding", "HalfSpaceAttributeType", "HierarchyNodeType", "InterventionSpec", "Label",
     "LinearMap", "Locus", "ManifoldChart", "ManifoldType", "ModelLocus", "ModelRef",
-    "PolytopeType", "Record", "Relation", "Scope", "SubspaceRef", "TransferMap", "VectorRef",
+    "PolytopeType", "Record", "Relation", "Scope", "SubspaceRef", "TransferMap", "UntypedType",
+    "VectorRef",
     "array_sha256", "assess", "canonical_json", "format_profile", "make_id", "profile",
     "sha256_hex", "vector_ref",
 ]

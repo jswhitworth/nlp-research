@@ -1,4 +1,4 @@
-"""Command line: ontokit doctor | graphs | concepts | wordnet | export | cache | bench | mcp."""
+"""Command line: ontokit doctor | graphs | concepts | wordnet | sql | export | cache | bench | mcp."""
 
 from __future__ import annotations
 
@@ -13,10 +13,12 @@ from . import api
 app = typer.Typer(no_args_is_help=True, help="Ontology toolkit grounded in model internals.")
 concepts_app = typer.Typer(no_args_is_help=True, help="List and show concepts in a stored graph.")
 wordnet_app = typer.Typer(no_args_is_help=True, help="Download WordNet and import subtrees.")
+sql_app = typer.Typer(no_args_is_help=True, help="Seed a graph from a database catalog (no row data is read).")
 export_app = typer.Typer(no_args_is_help=True, help="Export a graph.")
 bench_app = typer.Typer(no_args_is_help=True, help="Reproduction targets.")
 app.add_typer(concepts_app, name="concepts")
 app.add_typer(wordnet_app, name="wordnet")
+app.add_typer(sql_app, name="sql")
 app.add_typer(export_app, name="export")
 app.add_typer(bench_app, name="bench")
 
@@ -135,6 +137,21 @@ def concepts_show(concept: Annotated[str, typer.Argument(help="Concept id or ali
     for name in ("parents", "children"):
         items = [f"{x['label'] or x['id']} ({', '.join(x['aliases']) or x['id']})" for x in c[name]]
         typer.echo(f"  {name}: {'; '.join(items) or '-'}")
+    groups = (("attributes", "has_attribute", "out"), ("attribute of", "has_attribute", "in"),
+              ("references", "references", "out"), ("referenced by", "references", "in"))
+    for title, kind, direction in groups:
+        rows = [r for r in c["relations"] if r["kind"] == kind and r["direction"] == direction]
+        if not rows:
+            continue
+        typer.echo(f"  {title}:")
+        for r in rows:
+            enforced = [d["catalog"] for d in r["declared"] if d["enforced"]]
+            only_declared = [d["catalog"] for d in r["declared"] if not d["enforced"]]
+            facts = [r["predicate"] if kind == "references" else r["other"]["type"], r["cardinality"],
+                     "optional" if r["optional"] else None,
+                     f"enforced in {', '.join(enforced)}" if enforced else None,
+                     f"declared in {', '.join(only_declared)}, not enforced" if only_declared else None]
+            typer.echo(f"    {r['other']['label'] or r['other']['id']}  [{'; '.join(f for f in facts if f)}]")
     typer.echo(f"  groundings: {len(c['groundings'])}")
     for g in c["groundings"]:
         sides = "+".join(s for s, has in (("measure", g["has_measure"]), ("intervene", g["has_intervene"])) if has)
@@ -176,6 +193,118 @@ def wordnet_import(root: Annotated[str, typer.Argument(help="Root synset, e.g. a
     typer.echo(f"{r['graph']}: {r['concepts']} concepts, {r['relations']} relations "
                f"(+{r['added_concepts']} concepts, +{r['added_relations']} relations)  "
                f"[{r['graph_sha256'][:12]}]\n  {r['path']}")
+
+
+# ---------------------------------------------------------------------------- sql
+
+
+@sql_app.command("snapshot")
+def sql_snapshot(engine: Annotated[str, typer.Option(help="postgres, snowflake or duckdb")],
+                 output: Annotated[Optional[Path], typer.Option("-o", "--output", help="Snapshot file to write (JSON). It names your tables and columns: keep it under data/, which git ignores")] = None,
+                 dry_run: Annotated[bool, typer.Option("--dry-run", help="Print every statement that would be sent, connect to nothing, and stop")] = False,
+                 schema: Annotated[Optional[list[str]], typer.Option(help="Schema to include, exact case; repeatable (default: all)")] = None,
+                 database: Annotated[Optional[str], typer.Option(help="Snowflake: database to read (default: the session's)")] = None,
+                 dsn_env: Annotated[Optional[str], typer.Option(help="Postgres: environment variable holding the connection string (default: libpq's PG* variables)")] = None,
+                 connection: Annotated[Optional[str], typer.Option(help="Snowflake: connection name in connections.toml (default: the default connection)")] = None,
+                 path: Annotated[Optional[Path], typer.Option(help="DuckDB: database file")] = None) -> None:
+    """Read a database's catalog into a snapshot file: tables, columns, types, keys,
+    constraints and comments. Catalog queries only; no table's rows are read.
+
+    Credentials are never arguments: Postgres uses libpq's environment or --dsn-env,
+    Snowflake a named connection from its own connections.toml. --dry-run prints the
+    statements without connecting.
+    """
+    from .ir.io.sql import EXTRACTORS, catalog_reader
+    from .ir.io.sql.catalog_reader import ConnectError, connect
+
+    try:
+        if engine not in EXTRACTORS:
+            raise ConnectError(f"unknown engine {engine!r} (choose from {', '.join(sorted(EXTRACTORS))})")
+        options = catalog_reader.extract_options(engine, schemas=schema, database=database)
+        if dry_run:
+            return typer.echo(catalog_reader.dry_run_text(engine, **options))
+        if output is None:
+            raise ConnectError("give the snapshot file to write with -o (or use --dry-run)")
+        conn = connect(engine, dsn_env=dsn_env, connection=connection, path=path)
+        try:
+            snap = EXTRACTORS[engine](conn, **options)
+        finally:
+            conn.close()
+    except ConnectError as exc:
+        _fail(str(exc))
+    except Exception as exc:  # noqa: BLE001 - driver errors differ; show them as messages
+        _fail(f"{type(exc).__name__}: {exc}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    snap.dump(output)
+    typer.echo(f"{output}: {catalog_reader.summary(snap.model_dump(mode='json'))}  [{snap.sha256()[:12]}]")
+    for note in snap.notes:
+        typer.echo(f"  note: {note}")
+
+
+@sql_app.command("import")
+def sql_import(snapshots: Annotated[list[Path], typer.Argument(help="Snapshot file(s). Several snapshots of the same data are merged; list the most authoritative first")],
+               graph: Annotated[Optional[str], typer.Option("--graph", "-g", help="Graph name (default: sql-<engines>-<first database>)")] = None,
+               strip_prefix: Annotated[Optional[list[str]], typer.Option(help="When merging: a prefix to ignore on schema and table names, e.g. RO_; repeatable")] = None,
+               schema_map: Annotated[Optional[list[str]], typer.Option(help="When merging: treat two schemas as one, e.g. public=RAW_PG; repeatable")] = None,
+               include_views: Annotated[bool, typer.Option(help="Also import views, as entities without keys")] = False,
+               shared_pk_is_a: Annotated[bool, typer.Option(help="Read a primary key that is also a foreign key as is_a (a guess; see ONTOKIT.md)")] = False,
+               as_json: AsJson = False) -> None:
+    """Build a concept graph from one or more snapshots, replacing any stored graph of
+    that name.
+
+    Given several snapshots of the same data (say Postgres, which enforces its keys, and a
+    Snowflake copy, which does not), tables with the same schema and table name, ignoring
+    case, become one concept, and each relation records which catalog declares and
+    enforces it. Nothing is matched by guessing: the report suggests --strip-prefix and
+    --schema-map settings for tables that did not match.
+    """
+    pairs = {}
+    for item in schema_map or []:
+        left, sep, right = item.partition("=")
+        if not (sep and left and right):
+            _fail(f"--schema-map takes NAME=NAME, not {item!r}")
+        pairs[left] = right
+    try:
+        r = api.import_sql(snapshots, graph=graph, include_views=include_views, shared_pk_is_a=shared_pk_is_a,
+                           strip_prefixes=strip_prefix, schema_map=pairs)
+    except Exception as exc:  # noqa: BLE001
+        _fail(f"{type(exc).__name__}: {exc}")
+    if as_json:
+        return _echo_json(r)
+
+    def listed(items: list, limit: int = 8) -> str:
+        items = [" is a kind of ".join(i) + "?" if isinstance(i, list) else i for i in items]
+        return "; ".join(items[:limit]) + (f"; ... {len(items) - limit} more" if len(items) > limit else "")
+
+    typer.echo(f"{r['graph']}: {r['entities']} entities, {r['attributes']} attributes, "
+               f"{r['references']} references ({r['unenforced_references']} declared but not enforced), "
+               f"{r['is_a']} is_a  [{r['graph_sha256'][:12]}]\n  {r['path']}")
+    merge = r.get("merge")
+    if merge:
+        typer.echo("  catalogs: " + "; ".join(f"{s['source']} ({s['tables']} tables)" for s in r["sources"]))
+        typer.echo(f"  matched across catalogs: {merge['matched_tables']} tables; "
+                   f"relations declared by more than one catalog: {merge['relations_agreed']}")
+        for source, n in merge["relations_gained"].items():
+            if n:
+                typer.echo(f"  relations between {source} tables that only another catalog declares: {n}")
+        for source, tables in merge["unmatched_tables"].items():
+            if tables:
+                typer.echo(f"  only in {source} ({len(tables)}): {listed(tables)}")
+        if merge["ambiguous_names"]:
+            typer.echo(f"  not merged, the name is ambiguous within its catalog ({len(merge['ambiguous_names'])}): "
+                       f"{listed(merge['ambiguous_names'])}")
+        for suggestion in merge["suggestions"]:
+            typer.echo(f"  suggestion: {suggestion}")
+    for title, key in (("join tables read as relations", "junction_tables"),
+                       ("possible subtypes (shared primary key)", "subtype_candidates"),
+                       ("foreign keys to tables outside the snapshot", "dangling_foreign_keys"),
+                       ("tables with no keys at all", "tables_without_keys")):
+        if r[key]:
+            typer.echo(f"  {title} ({len(r[key])}): {listed(r[key])}")
+    if r["views_skipped"]:
+        typer.echo(f"  views skipped: {r['views_skipped']} (--include-views)")
+    for note in r["notes"]:
+        typer.echo(f"  note: {note}")
 
 
 # ------------------------------------------------------------------------- export

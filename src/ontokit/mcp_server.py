@@ -23,6 +23,14 @@ suppression, L4 causal targeting, L5 robust, L6 transferable). Rungs are indepen
 a concept can be decodable and not causal. `untested` means no result exists, not a
 negative result; `refuted` means a test failed to beat its controls.
 `import_wordnet_subtree` adds a WordNet 3.0 subtree (needs `make wordnet` once).
+Graphs named `sql-...` were seeded from a database catalog (`ontokit sql`): tables are
+entity concepts and columns attribute concepts, with aliases such as
+`postgres:shop.public.orders`. A graph built from several catalogs of the same data
+gives a matched table one concept with an alias per catalog. `show_concept` lists their
+`relations`: `has_attribute` and `references` (a foreign key). `declared` names each
+catalog that declares the relation and whether that engine enforces it; `enforced: false`
+means no catalog checks it, as on standard Snowflake tables. These relations are L0
+proposals read from schemas; nothing has tested them against the data.
 `list_bench_targets` lists the published results the toolkit must reproduce.
 """
 
@@ -45,8 +53,9 @@ def list_concepts(graph: str, limit: int = 50, query: str | None = None) -> dict
 @server.tool()
 def show_concept(graph: str, concept: str) -> dict:
     """One concept by id or alias (`wn30:dog.n.01`): labels, definition, parents and
-    children, groundings (model, locus, estimator), evidence records with their computed
-    status, and the per-rung evidence profile."""
+    children, attribute and reference relations in both directions, groundings (model,
+    locus, estimator), evidence records with their computed status, and the per-rung
+    evidence profile."""
     return api.show_concept(graph, concept)
 
 

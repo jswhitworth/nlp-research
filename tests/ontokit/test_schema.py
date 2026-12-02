@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from ontokit.ir import (PROVISIONAL_MODELS, Assertion, Baseline, Concept, ConceptExpr, Dataset,
+from ontokit.ir import (PROVISIONAL_MODELS, SCHEMA_VERSION, Assertion, Baseline, Concept, ConceptExpr, Dataset,
                         Evidence, EvidenceLevel, Grounding, HierarchyNodeType, InterventionSpec,
                         LinearMap, Locus, ManifoldType, ModelLocus, ModelRef, Relation, Scope,
                         TransferMap, VectorRef, make_id)
@@ -132,6 +132,30 @@ def test_relation_rules():
             Relation(id=rid, source="x", **kw)
     assert Relation(id=rid, kind="lattice_meet", sources=[C1, C2], target=C3, source="x")
     assert Relation(id=rid, kind="linear_map", sources=[C1], target=C2, linear_map=LinearMap(W=VEC), source="x")
+
+
+def test_domain_relations_and_untyped_concepts():
+    """Schema 0.2.0: what a concept seeded from a database needs."""
+    rid = make_id("relation", 2)
+    ref = Relation(id=rid, kind="references", sources=[C1], target=C2, predicate="customer_id",
+                   cardinality="many_to_one", optional=False, source="x")
+    assert (ref.predicate, ref.cardinality, ref.optional) == ("customer_id", "many_to_one", False)
+    assert Relation(id=rid, kind="references", sources=[C1], target=C1, predicate="manager_id", source="x")
+    assert Relation(id=rid, kind="has_attribute", sources=[C1], target=C2, cardinality="one_to_one", source="x")
+    cases = [
+        (dict(kind="references", sources=[C1], target=C2), "predicate is required"),
+        (dict(kind="has_attribute", sources=[C1], target=C2, predicate="p"), "forbidden elsewhere"),
+        (dict(kind="is_a", sources=[C1], target=C2, predicate="p"), "forbidden elsewhere"),
+        (dict(kind="has_attribute", sources=[C1], target=C1), "itself"),
+        (dict(kind="is_a", sources=[C1], target=C2, cardinality="one_to_one"), "apply only to"),
+        (dict(kind="part_of", sources=[C1], target=C2, optional=True), "apply only to"),
+        (dict(kind="references", sources=[C1], target=C2, predicate="p", cardinality="some"), "Input should be"),
+    ]
+    for kw, message in cases:
+        with pytest.raises(ValidationError, match=message):
+            Relation(id=rid, source="x", **kw)
+    untyped = Concept(id=C1, type={"kind": "untyped"}, source="x")
+    assert untyped.type.kind == "untyped" and SCHEMA_VERSION == "0.2.0"
 
 
 # ----------------------------------------------------------------------- evidence

@@ -8,6 +8,8 @@ Updated 2026-12-01 (P0): the §10 decisions are settled and P0 is implemented as
 
 Updated 2026-12-01 (compute): no model runs locally. Model internals run on rented GPUs (RunPod); API models (OpenRouter) serve only the layers that need no internals. See §5.1. P1 now starts with a remote-workflow step, P1.0 (§8.1).
 
+Updated 2026-12-01 (database seed): an importer that seeds a concept graph from a relational catalog (Postgres, Snowflake, DuckDB), outside the phase roadmap. It adds IR-8, a sixth pipeline (§4.4) and two IR changes. See §12.
+
 ## 0. Scope and how to read this
 
 **What "ontology research" means here.** The reading list has no thread called "ontology". The whole corpus, though, is about the questions an ontology toolkit has to answer:
@@ -162,6 +164,8 @@ Maturity has three levels:
 | IR-5 | Bitemporal, agent-indexed assertions: holder, content, modality (B/D/I, emotion, knowledge), valid-from/valid-to, superseded-by, source turn. | dynamic-tom#5, #7; tom-agents-bdi#6 | M |
 | IR-6 | Provenance tags for latent states: horizontal vs vertical, how initialised, how supervised. | latent-cot-survey#6–#19 | E |
 | IR-7 | Import and export: WordNet subtrees, Wikidata/ISO hierarchies, BATS pairs. Export to JSON-LD, OWL/SKOS for the symbolic projection, and Parquet/safetensors for vectors. | geometry-of-concepts-dissertation#37; hierarchical-concepts#14; lrh-geometry#35. *OWL/SKOS interop is speculative* (not in corpus) | M |
+
+| IR-8 | Seed from a relational catalog: tables as entity concepts, columns as attribute concepts, foreign keys as named `references` relations, each marked as enforced or only declared. Reads declarations, never rows. | *Speculative*: not in the corpus. The core mapping is the W3C Direct Mapping (§9). The geometry type given to each column is a hypothesis in the sense of §1.1. | E |
 
 ### 3.2 Model access
 
@@ -397,6 +401,12 @@ class Assertion(BaseModel):          # facts and mental states
    - Fit swap-validated transfer maps on held-out items, either directly or through the hub (A-5, A-6).
    - Carry the concept's groundings across.
    - Re-test its structure (hierarchy, lattice, manifold fidelity) in the recipient and assign an evidence level.
+
+6. **Seed an ontology from an organisation's own sources** (*speculative*; added 2026-12-01, see §12):
+   - Read a database catalog into a snapshot and import what it declares (IR-8). *Built.*
+   - Profile the data, in aggregate only, to infer undeclared keys and subtypes, each scored against a null. *Not built.*
+   - Grow the graph from documents and tickets with `define`-style translation (W-2, W-3), recording who said what and when (IR-5). *Not built.*
+   - Every item starts at L0 and moves only when sources agree or a person confirms it.
 
 ### 4.5 Control suite
 
@@ -646,7 +656,7 @@ The cache is therefore the record: activations are treated like a hashed dataset
 
 **Corpus gaps to fill before P0** (add to `README.md` and the manifest after verifying links; none are cited here):
 - **Repair `language-for-communication`.** The processed copy is only Nature's paywall preview (abstract, references, comments; outline sections 2, 9, 26). Its claims currently come only from the MIT News summary. Fetch the PubMed Central copy, as TOOLKIT.md suggests.
-- **Classical ontology engineering:** OWL 2 / description logics, SKOS, ontology alignment and matching.
+- **Classical ontology engineering:** OWL 2 / description logics, SKOS, ontology alignment and matching. One candidate has been checked: "A Direct Mapping of Relational Data to RDF", Arenas, Bertails, Prud'hommeaux, Sequeda (eds.), W3C Recommendation, 27 September 2012, https://www.w3.org/TR/rdb-direct-mapping/ (link verified 2026-12-01). IR-8 follows it, so it should be the first of these added.
 - **LLM-based ontology learning and knowledge-graph construction from text.**
 - **Steering and editing benchmarks named only in citations:** MIB, SAEBench, AxBench, CounterFact, ZsRE (locate-steer-improve#89, #90).
 - **ToM benchmarks cited but not read:** ToMi, Hi-ToM, OpenToM (brittle-minds#4; dynamic-tom#3).
@@ -700,3 +710,44 @@ These need an owner's call before P0. A recommendation is given for each.
 - The required baseline names per level (`random_matched`, `influence_topk`, `self_swap`, …) are a P0 convention. P1's control suite should own them, and bump the evidence rule version when it does.
 - `TransferMap`, `Assertion` and `ManifoldChart` are marked provisional. Each should be revisited in the phase that first produces one (P2, P4, P2), before data accumulates.
 - Tolerances in `bench/targets.yaml` are provisional. Set them from observed seed-to-seed variation in P1.
+
+---
+
+## 12. Database seed: implementation notes (2026-12-01)
+
+Everything in this section is our design (*speculative*). No paper in the corpus covers relational schemas; the one outside source is the W3C Direct Mapping (§9).
+
+**Why it exists.** The goal behind it is an ontology built from an organisation's own stores: databases, wikis, tickets, chat. Databases come first because a catalog is the only one of those sources that states its structure outright. This is a different line of work from the rest of the plan, which studies concepts inside models. It shares the IR and the evidence ledger, and nothing else yet.
+
+**What was built** (`src/ontokit/ir/io/sql/`, documented in `ONTOKIT.md`)
+- A snapshot format for a catalog, and readers for DuckDB, Postgres and Snowflake. The reader is one standard-library file that also runs without this project, so the person with database access needs only that file and a driver.
+- An importer with fixed rules: table to entity, column to attribute, foreign key to `references`, pure join table to a many-to-many relation, Postgres `INHERITS` to `is_a`.
+- CLI commands `ontokit sql snapshot` and `ontokit sql import`. `show_concept` (CLI and MCP) lists attribute and reference relations.
+
+**IR changes (schema 0.2.0)**
+- Relation kinds `has_attribute` and `references`, with `predicate`, `cardinality` and `optional`. A `references` relation may link a concept to itself.
+- Concept type `untyped`, for a concept whose source suggests no geometry. Without it a free-text column would have to be given a type nobody believes.
+
+**Where it departs from what was proposed**
+- **A shared primary key is not imported as `is_a`.** It stores subtypes and extension tables alike, and the catalog cannot tell them apart. The pairs are reported as candidates, with an option to promote them. Only Postgres `INHERITS` is a declared subtype.
+- **Declared and enforced are recorded separately.** Snowflake does not enforce primary, unique or foreign keys on standard tables (its documentation says so), so a Snowflake graph is a set of claims about the data, not guarantees. Each relation carries an L0 evidence record with metric `enforced`.
+- **Evidence records are used, at L0.** L1 to L6 describe model internals and do not apply. L0 is always "supported" under rule `p0.1`, so the status says nothing here; the `enforced` value is what to read.
+- **The graph is replaced on each import**, not merged, because a catalog changes and a record's content must match the snapshot it came from. Ids derive from names, so they survive.
+
+**What has and has not been run**
+- DuckDB: in the tests.
+- Postgres: against a local PostgreSQL 14, including a role that owns nothing. `pg_catalog` is read instead of `information_schema`, which hides other owners' constraints. The `NOT ENFORCED` path of newer servers has not been run.
+- Snowflake: against canned rows only, never a live account. Snowflake documents no tabular source for the columns of foreign and unique keys. The extractor uses the undocumented `SHOW IMPORTED KEYS` and `SHOW UNIQUE KEYS`, and falls back to table-level foreign keys from the documented views if they are unavailable. The first live run should be checked by hand.
+
+**Combining catalogs (added the same day)**
+- Several snapshots of the same data import as one graph. The motivating case is an operational Postgres database, which enforces its keys, and a Snowflake copy, which does not.
+- A matched table is one concept with an alias per catalog. This needed no IR change: names were already aliases, not identity (§2 principle 1).
+- Matching is by schema and table name ignoring case, after prefixes and schema equivalences the user states. The report suggests settings for unmatched tables and applies none.
+- A relation gets one evidence record per catalog that declares it. This is the first place two sources speak about one claim, and so the first data for the domain evidence ladder below: "declared", "enforced at the source" and "declared by more than one catalog" are now distinguishable, though still all recorded at L0.
+- A key enforced at the source is not a tested fact about the copy, which can lag or be filtered. Slice 2 is where that gets tested.
+
+**Next slices**
+- **Slice 2, profiling (opt-in, aggregates only).** Infer undeclared foreign keys from inclusion of values; find subtypes from discriminator columns and from null patterns in wide tables; find shared-column parents with formal concept analysis (lattice-representation#5). Evaluation needs no hand labels: hide the declared foreign keys, infer them back, and score against random column pairs of the same type. This is where Snowflake's unenforced keys can be tested against the data.
+- **Slice 3, labels (opt-in).** An LLM expands cryptic names into labels, flagged `llm_generated`. It sends schema names to an API, so it must stay opt-in.
+- **Open question for slice 2.** A second evidence ladder is needed for domain claims (declared, holds in the data, agrees across sources, confirmed by a person). It should be designed when the second source exists, not before.
+- **Deferred within slice 1.** Declared enum values and check constraints as concepts; merging same-named columns across tables; view definitions as lineage; diffing two snapshots.

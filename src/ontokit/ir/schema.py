@@ -35,7 +35,7 @@ from typing import Annotated, Any, ClassVar, Literal, Union
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
 
 # --------------------------------------------------------------------------- ids
 
@@ -187,9 +187,18 @@ class AgentStateType(Record):
     modality: Modality
 
 
+class UntypedType(Record):
+    """No geometric hypothesis yet. A concept taken from a source that says nothing about
+    its form in a model (a free-text database column, an identifier) is none of the types
+    above, and guessing one would break "type is a hypothesis to test" (plan §2
+    principle 2). *Speculative*: our addition, for concepts seeded from databases."""
+
+    kind: Literal["untyped"] = "untyped"
+
+
 ConceptType = Annotated[
     Union[DirectionType, PolytopeType, HierarchyNodeType, HalfSpaceAttributeType,
-          ManifoldType, AgentStateType],
+          ManifoldType, AgentStateType, UntypedType],
     Field(discriminator="kind"),
 ]
 
@@ -326,8 +335,12 @@ class Concept(Record):
 
 # ----------------------------------------------------------------------- relation
 
-RelationKind = Literal["is_a", "part_of", "lattice_meet", "lattice_join", "linear_map",
-                       "attribution_edge", "coactivation", "causal_edge"]
+RelationKind = Literal["is_a", "part_of", "has_attribute", "references", "lattice_meet",
+                       "lattice_join", "linear_map", "attribution_edge", "coactivation",
+                       "causal_edge"]
+#: Instances of the source per instance of the target, then the reverse.
+Cardinality = Literal["one_to_one", "many_to_one", "many_to_many"]
+_DOMAIN_KINDS = ("has_attribute", "references")
 
 
 class LinearMap(Record):
@@ -345,6 +358,18 @@ class Relation(Record):
     part and the target the parent or whole. `lattice_meet` / `lattice_join` say that
     `target` is the meet / join of `sources` (lattice-representation#11-#13).
     `realized_by` lists groundings in which the relation is realized in a model.
+
+    Two kinds describe a domain rather than a model (*speculative*: our addition, for
+    concepts seeded from databases; see `ontokit.ir.io.sql`):
+
+    - `has_attribute`: the source is an entity concept and the target one of its
+      attributes.
+    - `references`: a named association from the source entity to the target entity.
+      `predicate` names it (a foreign key's columns, a join table's name). An entity may
+      reference itself (an employee's manager is an employee).
+
+    For both, `cardinality` counts source instances against target instances, and
+    `optional` says whether a source instance may lack a target.
     """
 
     id: str
@@ -354,6 +379,9 @@ class Relation(Record):
     realized_by: list[str] = Field(default_factory=list)
     linear_map: LinearMap | None = None
     weight: float | None = None
+    predicate: str | None = Field(default=None, min_length=1)
+    cardinality: Cardinality | None = None
+    optional: bool | None = None
     source: str = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -370,8 +398,12 @@ class Relation(Record):
             raise ValueError(f"{self.kind} takes exactly one source")
         if len(set(self.sources)) != len(self.sources):
             raise ValueError("sources must be distinct")
-        if not lattice and self.sources[0] == self.target:
+        if not lattice and self.kind != "references" and self.sources[0] == self.target:
             raise ValueError("a relation cannot link a concept to itself")
+        if (self.predicate is not None) != (self.kind == "references"):
+            raise ValueError("predicate is required for kind 'references' and forbidden elsewhere")
+        if self.kind not in _DOMAIN_KINDS and (self.cardinality is not None or self.optional is not None):
+            raise ValueError("cardinality and optional apply only to 'has_attribute' and 'references'")
         if (self.linear_map is not None) != (self.kind == "linear_map"):
             raise ValueError("linear_map is required for kind 'linear_map' and forbidden elsewhere")
         if self.kind in ("attribution_edge", "coactivation") and self.weight is None:

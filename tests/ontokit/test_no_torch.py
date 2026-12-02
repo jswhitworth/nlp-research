@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 CORE = ["ontokit", "ontokit.ir", "ontokit.ir.store", "ontokit.ir.io.wordnet", "ontokit.ir.io.jsonld",
+        "ontokit.ir.io.sql", "ontokit.ir.io.sql.connect",
         "ontokit.geometry.decodability", "ontokit.geometry.controls", "ontokit.bench.registry",
         "ontokit.bench.runner", "ontokit.api", "ontokit.cli", "ontokit.mcp_server",
         "ontokit.models", "ontokit.models.devices"]
@@ -12,7 +13,8 @@ CORE = ["ontokit", "ontokit.ir", "ontokit.ir.store", "ontokit.ir.io.wordnet", "o
 def test_core_modules_do_not_import_torch_or_transformers():
     code = (f"import importlib, sys\n"
             f"for m in {CORE!r}: importlib.import_module(m)\n"
-            "heavy = sorted(m for m in ('torch', 'transformers', 'tokenizers') if m in sys.modules)\n"
+            "heavy = sorted(m for m in ('torch', 'transformers', 'tokenizers', 'psycopg', 'snowflake')"
+            " if m in sys.modules)\n"
             "print(heavy)\nsys.exit(1 if heavy else 0)\n")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert out.returncode == 0, f"core imported heavy modules: {out.stdout}{out.stderr}"
